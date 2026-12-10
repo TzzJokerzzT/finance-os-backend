@@ -32,6 +32,18 @@ responder de inmediato delata que el correo no existe).
 - Mitigación: `@nestjs/throttler` con un perfil `auth` más estricto que el global y un perfil
   `register` más estricto todavía. `trust proxy` está configurado para que detrás de un proxy
   el conteo use la IP real del cliente y no la del proxy.
+- Los contadores viven en **Upstash Redis**, no en memoria del proceso. En Vercel cada
+  instancia tendría su propio contador y los cold starts lo reiniciarían: el límite pasaría a
+  ser «por instancia», que no es un límite. Con `NODE_ENV=production` el arranque falla si
+  faltan `UPSTASH_REDIS_REST_URL` y `UPSTASH_REDIS_REST_TOKEN`, para que nadie despliegue sin
+  protección por un olvido.
+- Los incrementos usan `INCR` (atómico) y la expiración se fija solo en el primer impacto, de
+  modo que dos instancias simultáneas no pueden perder cuentas por una carrera de lectura y
+  escritura.
+- **Falla abierta si Redis no responde**: ante un error o un timeout de 1,5 s, la petición se
+  deja pasar y se registra un aviso (como máximo uno por minuto). Es una decisión explícita a
+  favor de la disponibilidad: la alternativa sería devolver `500` a todo el tráfico de
+  autenticación. El efecto es que, durante una caída de Redis, los límites no se aplican.
 - Pendiente: el límite es por IP, no por cuenta. Un ataque distribuido contra un correo
   concreto no se frena con esto. Falta bloqueo progresivo por cuenta y alerta al usuario.
 
@@ -83,10 +95,25 @@ silencio.
 ### 9. Configuración insegura
 
 - Mitigación: el entorno se valida con valibot al arrancar y el proceso no inicia con valores
-  fuera de rango. `BCRYPT_COST` admite 10–15, con 12 por defecto. `Secure` en la cookie está
-  atado a `NODE_ENV=production`.
+  fuera de rango; el mensaje de error nombra la variable concreta, que es lo que se lee en un
+  log de cold start. `BCRYPT_COST` admite 10–15, con 12 por defecto. `Secure` en la cookie
+  está atado a `NODE_ENV=production`.
 - Pendiente: gestión de secretos por entorno (nada de `.env` en servidores) y comprobación de
   despliegue sobre HTTPS obligatorio.
+
+### 9.1 Despliegue serverless (Vercel + Supabase)
+
+- **Cadena de conexión**: la aplicación usa la cadena *pooled* (Supavisor, puerto 6543) y
+  `DB_POOL_MAX=1`. Sin pooler, cada instancia de función abre su propio pool y agota
+  `max_connections` de la base con poco tráfico, lo que se convierte en una denegación de
+  servicio involuntaria.
+- **Prepared statements**: `prepare: false` es obligatorio con el pooler en modo transacción.
+  Sin eso aparecen fallos intermitentes de `prepared statement already exists` que parecen
+  errores aleatorios de autenticación.
+- **Migraciones**: se ejecutan fuera de la función, contra `DIRECT_DATABASE_URL`. Ninguna ruta
+  HTTP aplica migraciones, así que un atacante no puede provocar cambios de esquema.
+- **Logs**: en Vercel los logs de la función son consultables desde el dashboard; no se
+  registran contraseñas, tokens ni el cuerpo de las peticiones.
 
 ### 10. Fijación de sesión y CSRF
 
@@ -112,6 +139,7 @@ silencio.
 ```bash
 bun run typecheck
 bun run lint
+export TEST_DATABASE_URL="..." DB_SSL=require
 bun run test
 bun run build
 ```

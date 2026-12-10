@@ -8,31 +8,55 @@ financieros —cuentas, transacciones, libro contable, presupuestos, deudas, met
 ahorro, analítica y asistente— todavía no existen. La especificación de producto vive en
 `../financesOS.md`.
 
-Rama de trabajo: `feat/auth-slice`.
+Se despliega en **Vercel** como una única Vercel Function sobre Fluid compute, con
+**Supabase** como PostgreSQL y **Upstash Redis** para el rate limiting compartido. No usa
+Docker en ningún entorno.
 
 ## Stack
 
 | Capa | Tecnología |
 | --- | --- |
-| Runtime | Node.js >= 20 (desarrollado con Node 26) |
+| Runtime | Node.js 22 (Vercel) |
 | Gestor de paquetes | Bun |
 | Lenguaje | TypeScript 5.9 en modo `strict`, con decoradores |
 | Framework | NestJS 12 (adaptador Express) |
 | Validación | valibot 1.6 |
 | ORM | Drizzle ORM + drizzle-kit (Prisma está prohibido) |
-| Base de datos | PostgreSQL 17 |
+| Base de datos | PostgreSQL en Supabase (pooler Supavisor) |
+| Rate limiting | `@nestjs/throttler` con perfiles por ruta y contadores en Upstash Redis |
 | Contraseñas | bcrypt (coste 12) |
 | Sesiones | Token opaco en cookie `HttpOnly` + SHA-256 en base |
-| Rate limiting | `@nestjs/throttler` con perfiles por ruta |
 | Endurecimiento HTTP | `helmet`, `cookie-parser`, CORS con credenciales |
 | Testing | Vitest + `@nestjs/testing` + supertest contra PostgreSQL real |
 | Lint y formato | Biome |
+| Despliegue | Vercel Functions (Fluid compute) |
 
 ## Requisitos
 
-- Node.js 20 o superior.
+- Node.js 20 o superior en local.
 - Bun 1.4 o superior.
-- Docker con Compose, o Podman.
+- Un proyecto de **Supabase** (PostgreSQL).
+- Una base de **Upstash Redis**.
+- Vercel CLI para el despliegue: `bun add -g vercel`.
+
+## Servicios externos
+
+**Supabase** — crea el proyecto y toma dos cadenas de conexión del dashboard
+(*Project Settings → Database → Connection string*):
+
+| Uso | Cadena | Puerto |
+| --- | --- | --- |
+| Aplicación | *Transaction pooler* | `6543` |
+| Migraciones | *Session pooler* o conexión directa | `5432` |
+
+La aplicación **debe** usar la cadena *pooled*: en serverless cada instancia abre
+conexiones propias y sin pooler agotas `max_connections` con poco tráfico. Las migraciones
+usan la directa porque el pooler en modo transacción no mantiene la sesión que necesita
+Drizzle.
+
+**Upstash Redis** — crea la base y copia `UPSTASH_REDIS_REST_URL` y
+`UPSTASH_REDIS_REST_TOKEN` desde *Console → Redis → REST API*. Se usa el cliente HTTP, no
+un cliente TCP: en serverless no tiene sentido mantener conexiones persistentes.
 
 ## Puesta en marcha
 
@@ -42,47 +66,73 @@ bun install
 
 # 2. Entorno
 cp env.example .env
+# Edita .env con las cadenas de conexión de Supabase y las credenciales de Upstash.
 
-# 3. Base de datos (elige una vía)
-docker compose up -d --wait          # vía normal
-# o, si tu usuario no está en el grupo `docker`:
-# podman run -d --name finance-os-backend-db \
-#   -e POSTGRES_USER=finance_os -e POSTGRES_PASSWORD=finance_os_dev -e POSTGRES_DB=finance_os \
-#   -e TZ=America/Bogota -p 5432:5432 \
-#   -v finance_os_pgdata:/var/lib/postgresql/data \
-#   -v "$PWD/docker/init-test-db.sql:/docker-entrypoint-initdb.d/10-init-test-db.sql:ro" \
-#   postgres:17-alpine
-
-# 4. Migraciones
+# 3. Migraciones (usa DIRECT_DATABASE_URL, la conexión directa)
 bun run db:migrate
 
-# 5. Servidor en modo watch
-bun run dev
+# 4. Servidor local con el runtime de Vercel
+vercel dev
 ```
 
-La API queda en `http://localhost:4000/api/v1`.
+`vercel dev` levanta la aplicación como lo hará producción, con las variables de `.env` y
+la misma detección de entrypoint. La API queda en `http://localhost:3000/api/v1` (Vercel
+asigna el puerto; en local también puedes usar `bun run dev`, que arranca en el `PORT` de
+`.env`).
 
 La plantilla de entorno se llama `env.example`, sin punto inicial, y se copia a `.env`;
 `.env` está en `.gitignore` y nunca se versiona.
 
-Se usa la imagen de PostgreSQL 17 porque la imagen oficial de PostgreSQL 18 movió la ruta
-por defecto de `PGDATA`, y el volumen declarado en `docker-compose.yml` apuntaría a un
-directorio equivocado.
+## Despliegue en Vercel
 
-El contenedor ejecuta `docker/init-test-db.sql` la primera vez que se crea el volumen, y
-con eso aparece la base `finance_os_test` que usa la suite.
+Vercel detecta NestJS sin configuración: busca un entrypoint llamado `src/main.ts`,
+empaqueta la aplicación como una sola Vercel Function y le inyecta `process.env.PORT`. Por
+eso no hay `vercel.json` ni wrapper `api/index.ts`: `src/main.ts` es el entrypoint.
+
+```bash
+# 1. Variables de entorno en el proyecto de Vercel
+#    Project Settings > Environment Variables:
+#    DATABASE_URL, DIRECT_DATABASE_URL, DB_SSL=require, DB_POOL_MAX=1,
+#    CORS_ORIGIN, SESSION_COOKIE_NAME, SESSION_TTL_DAYS, BCRYPT_COST,
+#    THROTTLE_* , UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN
+
+# 2. Migraciones antes de desplegar (desde tu máquina o CI, nunca desde la función)
+DIRECT_DATABASE_URL="..." bun run db:migrate
+
+# 3. Despliegue
+vercel deploy --prod
+```
+
+`CORS_ORIGIN` debe ser el dominio exacto del frontend, sin barra final. La cookie se marca
+`Secure` automáticamente cuando `NODE_ENV=production`, así que el dominio tiene que servirse
+por HTTPS (Vercel lo hace).
+
+### Qué cambia en serverless
+
+| Tema | Decisión y motivo |
+| --- | --- |
+| Conexiones | `DB_POOL_MAX=1` por instancia y cadena *pooled*. El pooler multiplexa; el pool local solo cubre la concurrencia de una instancia. |
+| Prepared statements | `prepare: false` obligatorio: los poolers en modo transacción rechazan los prepared statements de `postgres.js` con `prepared statement "s0" already exists`. |
+| Rate limiting | `@nestjs/throttler` cuenta en memoria del proceso por defecto, y en Vercel eso significa un contador por instancia que se reinicia en cada cold start. Con Upstash los límites son compartidos. |
+| Migraciones | Se ejecutan fuera de la función, contra la conexión directa. Drizzle necesita una sesión estable. |
+| `bcrypt` | Es un módulo nativo. El binario precompilado para linux-x64 se carga en el primer despliegue; si un día falla, el reemplazo es `@node-rs/bcrypt` sin tocar el código de negocio. |
+| Duración | Hobby permite 300 s por invocación; el registro y el login están muy por debajo. |
 
 ## Variables de entorno
 
 Se validan al arrancar con valibot (`src/config/env.ts`): si falta una obligatoria o tiene
-un valor fuera de rango, el proceso no inicia y muestra todos los errores juntos.
+un valor fuera de rango, el proceso no inicia y muestra todos los errores juntos, con el
+nombre de la variable.
 
 | Variable | Obligatoria | Por defecto | Descripción |
 | --- | --- | --- | --- |
 | `NODE_ENV` | no | `development` | `development`, `test` o `production`. En producción la cookie se marca `Secure`. |
-| `PORT` | no | `4000` | Puerto HTTP. |
-| `DATABASE_URL` | sí | — | Cadena de conexión PostgreSQL. |
-| `TEST_DATABASE_URL` | solo tests | — | Base que usa la suite; `tests/setup.ts` la prefiere sobre `DATABASE_URL`. |
+| `PORT` | no | `4000` | Puerto HTTP. En Vercel lo inyecta la plataforma. |
+| `DATABASE_URL` | sí | — | Cadena *pooled* de Supabase (puerto 6543). |
+| `DIRECT_DATABASE_URL` | recomendada | usa `DATABASE_URL` | Cadena directa solo para migraciones (puerto 5432). |
+| `DB_SSL` | no | `require` | `require` para Supabase; `disable` solo si usas un PostgreSQL local sin TLS. |
+| `DB_POOL_MAX` | no | `1` | Conexiones por instancia (1–20). |
+| `TEST_DATABASE_URL` | solo tests | — | Base que usa la suite; `tests/setup.ts` la exige. Nunca apuntes a producción. |
 | `CORS_ORIGIN` | no | `http://localhost:3000` | Origen exacto del frontend, con credenciales. |
 | `SESSION_COOKIE_NAME` | no | `fos_session` | Nombre de la cookie de sesión. |
 | `SESSION_TTL_DAYS` | no | `30` | Vida de la sesión, en días (1–365). |
@@ -91,12 +141,17 @@ un valor fuera de rango, el proceso no inicia y muestra todos los errores juntos
 | `THROTTLE_GLOBAL_LIMIT` | no | `100` | Peticiones por ventana en rutas sin perfil propio. |
 | `THROTTLE_AUTH_LIMIT` | no | `10` | Peticiones por ventana en login, logout y me. |
 | `THROTTLE_REGISTER_LIMIT` | no | `5` | Peticiones por ventana en registro. |
+| `UPSTASH_REDIS_REST_URL` | en producción | — | Endpoint REST de Upstash. |
+| `UPSTASH_REDIS_REST_TOKEN` | en producción | — | Token REST de Upstash. |
+
+Con `NODE_ENV=production` el arranque **falla** si faltan las dos variables de Upstash: sin
+contadores compartidos el rate limiting de `/auth` deja de proteger de verdad.
 
 ## Scripts
 
 | Comando | Qué hace |
 | --- | --- |
-| `bun run dev` | Servidor en modo watch. |
+| `bun run dev` | Servidor en modo watch, en el `PORT` de `.env`. |
 | `bun run build` | Compila a `dist/` con `tsc`. |
 | `bun run start:prod` | Ejecuta `dist/main.js`. |
 | `bun run typecheck` | `tsc --noEmit`. |
@@ -105,9 +160,8 @@ un valor fuera de rango, el proceso no inicia y muestra todos los errores juntos
 | `bun run test` | Suite completa de Vitest. |
 | `bun run test:watch` | Vitest en watch. |
 | `bun run db:generate` | Genera una migración desde el esquema Drizzle. |
-| `bun run db:migrate` | Aplica las migraciones pendientes. |
+| `bun run db:migrate` | Aplica las migraciones contra `DIRECT_DATABASE_URL`. |
 | `bun run db:studio` | Drizzle Studio. |
-| `bun run db:up` / `bun run db:down` | Levanta o baja el PostgreSQL de Compose. |
 
 ## API
 
@@ -119,7 +173,7 @@ Crea el usuario, su espacio de trabajo privado con rol `OWNER` y la membresía, 
 transacción. Abre sesión de inmediato.
 
 ```bash
-curl -i -c cookies.txt -X POST http://localhost:4000/api/v1/auth/register \
+curl -i -c cookies.txt -X POST http://localhost:3000/api/v1/auth/register \
   -H 'Content-Type: application/json' \
   -d '{"email":"ana@example.com","password":"clave-segura-123","displayName":"Ana Pérez"}'
 ```
@@ -144,13 +198,14 @@ curl -i -c cookies.txt -X POST http://localhost:4000/api/v1/auth/register \
 
 - `email` se normaliza a minúsculas y sin espacios antes de validar y guardar.
 - La contraseña admite de 8 a 72 bytes. El máximo no es arbitrario: bcrypt trunca en 72
-  bytes y una contraseña más larga no podría verificarse como se escribió.
+  bytes y una contraseña más larga no podría verificarse como se escribió. El límite se
+  cuenta en bytes UTF-8, no en caracteres.
 - Errores: `400 VALIDATION_ERROR` con `fields`, `409 EMAIL_TAKEN`, `429 TOO_MANY_REQUESTS`.
 
 ### POST /api/v1/auth/login
 
 ```bash
-curl -i -c cookies.txt -X POST http://localhost:4000/api/v1/auth/login \
+curl -i -c cookies.txt -X POST http://localhost:3000/api/v1/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"email":"ana@example.com","password":"clave-segura-123"}'
 ```
@@ -164,7 +219,7 @@ curl -i -c cookies.txt -X POST http://localhost:4000/api/v1/auth/login \
 ### POST /api/v1/auth/logout
 
 ```bash
-curl -i -b cookies.txt -c cookies.txt -X POST http://localhost:4000/api/v1/auth/logout
+curl -i -b cookies.txt -c cookies.txt -X POST http://localhost:3000/api/v1/auth/logout
 ```
 
 `204 No Content`. La sesión se marca como revocada en base y la cookie se borra. Requiere
@@ -173,7 +228,7 @@ sesión válida: `401 UNAUTHENTICATED` si no la hay.
 ### GET /api/v1/auth/me
 
 ```bash
-curl -i -b cookies.txt http://localhost:4000/api/v1/auth/me
+curl -i -b cookies.txt http://localhost:3000/api/v1/auth/me
 ```
 
 `200 OK` con el usuario y su workspace:
@@ -222,8 +277,8 @@ nunca devuelve stack, SQL ni datos de otra cuenta.
   y expiración alineada con `SESSION_TTL_DAYS`.
 - **Enumeración de cuentas**: mensaje y tiempo de respuesta iguales para correo inexistente
   y contraseña errónea.
-- **Fuerza bruta**: throttling con perfiles separados (registro más estricto que login), y
-  `trust proxy` configurado para que detrás de un proxy el límite se cuente por cliente real.
+- **Fuerza bruta**: contadores compartidos en Upstash Redis, con perfiles separados (registro
+  más estricto que login) y `trust proxy` para contar por cliente real detrás de Vercel.
 - **Validación**: siempre en el servidor con valibot; el cliente no define la forma de los
   datos ni el identificador de workspace.
 - **Aislamiento**: cada usuario recibe su propio workspace con rol `OWNER`; el registro crea
@@ -234,7 +289,7 @@ nunca devuelve stack, SQL ni datos de otra cuenta.
 
 ```text
 src/
-├── main.ts                     Arranque: NestFactory, prefijo, escucha
+├── main.ts                     Entrypoint que detecta Vercel
 ├── app.setup.ts                Pipeline HTTP compartido con los tests
 ├── app.module.ts               Módulo raíz: config, base, throttling, auth
 ├── config/
@@ -245,12 +300,13 @@ src/
 │   ├── schema/index.ts         Tablas Drizzle y tipos
 │   ├── migrations/             SQL generado por drizzle-kit
 │   ├── database.module.ts      Provider de Drizzle (token DRIZZLE)
-│   ├── migrate.ts              Script de migración
+│   ├── migrate.ts              Script de migración (conexión directa)
 │   └── errors.ts               Detección de violación de unicidad
 ├── common/
 │   ├── pipes/                  ValibotValidationPipe
 │   ├── filters/                ApiExceptionFilter
 │   ├── http/                   Metadato de perfil de rate limiting
+│   ├── throttling/             Almacenamiento del throttler en Redis y su provider
 │   └── valibot/                Aplanado de errores de valibot
 └── modules/auth/
     ├── auth.controller.ts      Rutas HTTP
@@ -263,7 +319,9 @@ src/
     ├── current-user.decorator.ts
     └── request-with-user.ts
 tests/
-├── auth.spec.ts                14 tests de integración
+├── auth.spec.ts                14 tests de integración de la API
+├── env.spec.ts                 6 tests de validación del entorno
+├── throttler-storage.spec.ts   5 tests del almacenamiento del throttler
 ├── helpers/test-app.ts         Arranque de la app contra la base de test
 └── setup.ts                    Entorno de la suite
 ```
@@ -282,26 +340,28 @@ financieras del producto (§7 de la especificación) todavía no se han creado.
 
 ## Tests
 
+La suite corre contra PostgreSQL real, nunca contra mocks, así que necesita una base de
+test y no toca la de producción:
+
 ```bash
+export TEST_DATABASE_URL="postgresql://.../postgres"   # base o rama de test
+export DB_SSL=require                                   # disable si es un PostgreSQL local
 bun run test
 ```
 
-14 tests de integración en `tests/auth.spec.ts`, ejecutados contra PostgreSQL real, no
-contra mocks:
+25 tests en tres archivos:
 
-- Registro: crea usuario, workspace y membresía `OWNER`; hash bcrypt de coste 12; emite
-  cookie con los atributos esperados.
-- Registro: duplicado con distinto uso de mayúsculas responde `409` y no deja registros
-  nuevos.
-- Registro: datos inválidos responden `400` con `fields` y no crean usuarios.
-- Contraseñas: se rechazan más de 72 bytes y se acepta exactamente 72.
-- Contraseñas multibyte: el límite cuenta bytes UTF-8, no caracteres; 40 caracteres
-  acentuados (80 bytes) se rechazan y 36 (72 bytes) se aceptan.
-- Login: credenciales válidas abren una sesión nueva; el correo se normaliza.
-- Login: contraseña incorrecta y correo inexistente devuelven la misma respuesta `401`.
-- `me`: devuelve la identidad con cookie válida; rechaza sin cookie y con token inventado.
-- Logout: revoca la sesión, borra la cookie y deja de autenticar.
-- Rate limiting: con límite 3, el cuarto intento de login responde `429`.
+- **API** (`auth.spec.ts`, 14): registro con workspace y membresía `OWNER`; hash bcrypt de
+  coste 12; cookie con sus atributos; duplicado con distinto uso de mayúsculas → `409` sin
+  registros nuevos; validación → `400` con `fields`; contraseñas de 72 bytes aceptadas y de
+  73 rechazadas, contando bytes UTF-8 y no caracteres; login válido e inválido; correo
+  inexistente indistinguible de contraseña errónea; `me` con y sin cookie; logout que
+  revoca; rate limiting con límite 3 → `429`.
+- **Entorno** (`env.spec.ts`, 6): valores por defecto de serverless, exigencia de Redis en
+  producción, nombre de la variable en el mensaje de error y validación de la cadena de
+  conexión.
+- **Throttler** (`throttler-storage.spec.ts`, 5): elección entre memoria y Redis, conteo y
+  bloqueo, separación por perfil y falla abierta cuando Redis no responde.
 
 La base de test se trunca entre casos y los archivos corren en serie
 (`fileParallelism: false`) porque comparten la misma base.
@@ -314,10 +374,11 @@ registradas en `odd/tasks/backend-auth-slice.md`:
 
 | Especificación | Implementado | Motivo |
 | --- | --- | --- |
-| §3: Route Handlers de Next.js | NestJS 12 standalone | Decisión del usuario. Separa el backend del framework de UI y evita arrastrar render y RSC a una API. |
+| §3: Route Handlers de Next.js | NestJS 12 standalone en Vercel | Decisión del usuario. Vercel detecta NestJS sin configuración, así que separar la API del framework de UI no cuesta nada en despliegue. |
 | §3: Auth.js | Módulo de sesiones propio | Auth.js está pensado para integrarse con Next.js; el servicio necesita sesiones de servidor revocables y control total del flujo. |
 | §11: Argon2id | bcrypt con coste 12 | Decisión del usuario. Se mitiga con coste 12 y rechazo de contraseñas de más de 72 bytes. Volver a Argon2id es reemplazar el provider de hashing. |
 | §3 y §8: Zod | valibot 1.6 | Decisión del usuario, y coincide con la librería que ya usa el frontend `finance-os`. |
+| §3: Docker y Docker Compose | Sin Docker: Supabase y Vercel | Decisión del usuario. La base de datos es administrada y el desarrollo usa el mismo runtime que producción con `vercel dev`. |
 | §3: Vitest | Vitest 5 | Sin cambios: se mantiene lo pedido. |
 
 ## Próximos pasos
@@ -326,4 +387,5 @@ registradas en `odd/tasks/backend-auth-slice.md`:
 2. Endurecimiento de sesiones: rotación de token, listado y cierre de sesiones activas.
 3. Módulos financieros en el orden de fases de la especificación: cuentas, categorías, libro
    contable de doble entrada, transacciones.
-4. Documentación de API y arquitectura a medida que crezcan los módulos.
+4. CI en GitHub Actions: typecheck, Biome, tests contra una rama de Supabase y `db:migrate`
+   antes del despliegue.
