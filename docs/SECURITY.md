@@ -1,0 +1,121 @@
+# Seguridad — slice de autenticación
+
+Alcance: registro, inicio de sesión, cierre de sesión y consulta de la sesión actual.
+El resto de módulos financieros no existe todavía.
+
+## Superficie expuesta
+
+| Ruta | Autenticación | Perfil de rate limiting |
+| --- | --- | --- |
+| `POST /api/v1/auth/register` | ninguna | `register` (5/min por defecto) |
+| `POST /api/v1/auth/login` | ninguna | `auth` (10/min por defecto) |
+| `POST /api/v1/auth/logout` | cookie de sesión | `auth` |
+| `GET /api/v1/auth/me` | cookie de sesión | `auth` |
+
+Las rutas sin perfil propio consumen el límite `global`.
+
+## Modelo de amenazas
+
+### 1. Enumeración de cuentas
+
+Un atacante prueba correos para saber quién tiene cuenta. Se filtra por dos vías: el mensaje
+de error y el tiempo de respuesta (comparar un hash bcrypt tarda cientos de milisegundos;
+responder de inmediato delata que el correo no existe).
+
+- Mitigación: `AuthService.login` responde `INVALID_CREDENTIALS` con el mismo cuerpo en los
+  dos casos y compara siempre contra un hash: el real si la cuenta existe, un hash señuelo
+  generado con el mismo coste si no. La respuesta y el tiempo quedan igualados.
+- Verificado por el test «responde igual para un correo inexistente».
+
+### 2. Fuerza bruta y credential stuffing
+
+- Mitigación: `@nestjs/throttler` con un perfil `auth` más estricto que el global y un perfil
+  `register` más estricto todavía. `trust proxy` está configurado para que detrás de un proxy
+  el conteo use la IP real del cliente y no la del proxy.
+- Pendiente: el límite es por IP, no por cuenta. Un ataque distribuido contra un correo
+  concreto no se frena con esto. Falta bloqueo progresivo por cuenta y alerta al usuario.
+
+### 3. Robo o falsificación de la cookie de sesión
+
+- Mitigación: la cookie es `HttpOnly` (JavaScript no la lee), `SameSite=Lax` (bloquea envíos
+  cruzados por POST), `Secure` en producción, `Path=/` y con expiración alineada al TTL de la
+  sesión. El token son 32 bytes aleatorios; no se acepta ningún identificador de sesión
+  provisto por el cliente.
+- Un token inventado no autentica porque la búsqueda es por hash exacto y solo considera
+  sesiones no revocadas y no expiradas.
+
+### 4. Filtración de la tabla de sesiones
+
+- Mitigación: la base guarda `sha256(token)`, nunca el token. Quien lea la tabla no puede
+  reutilizar las sesiones.
+- Pendiente: cifrado en reposo y rotación de secretos a nivel de infraestructura.
+
+### 5. Truncamiento de bcrypt
+
+bcrypt solo considera los primeros 72 bytes de la contraseña. Aceptar entradas más largas
+haría que dos contraseñas distintas con los mismos primeros 72 bytes fueran equivalentes, en
+silencio.
+
+- Mitigación: el esquema valibot rechaza contraseñas de más de 72 bytes contados en UTF-8
+  (`v.maxBytes`), no en caracteres, así que un texto multibyte no se cuela. El registro
+  devuelve `400` con el detalle en `fields.password`.
+- Verificado por los tests de 73 bytes rechazados y 72 aceptados.
+
+### 6. Inyección SQL
+
+- Mitigación: todas las consultas usan el query builder de Drizzle con parámetros. No hay
+  interpolación de texto SQL con entrada del usuario. `DATABASE_URL` se valida al arrancar.
+
+### 7. Fuga de datos en errores y logs
+
+- Mitigación: `ApiExceptionFilter` normaliza todo error a `{ statusCode, error, message,
+  fields? }`. Un error no controlado responde un mensaje genérico y deja el detalle solo en
+  el log del servidor. Las respuestas nunca incluyen `password_hash`, tokens ni datos de
+  otra cuenta: las proyecciones públicas son explícitas (`toPublicUser`).
+- Pendiente: la política de retención de logs y la redacción automática no están definidas.
+
+### 8. Registro parcial o duplicado
+
+- Mitigación: usuario, workspace y membresía se crean en una transacción; el índice único
+  sobre `users.email` es la garantía real ante condiciones de carrera, y la violación de
+  unicidad se traduce a `409 EMAIL_TAKEN` sin dejar registros huérfanos.
+
+### 9. Configuración insegura
+
+- Mitigación: el entorno se valida con valibot al arrancar y el proceso no inicia con valores
+  fuera de rango. `BCRYPT_COST` admite 10–15, con 12 por defecto. `Secure` en la cookie está
+  atado a `NODE_ENV=production`.
+- Pendiente: gestión de secretos por entorno (nada de `.env` en servidores) y comprobación de
+  despliegue sobre HTTPS obligatorio.
+
+### 10. Fijación de sesión y CSRF
+
+- Un atacante no puede fijar la cookie de sesión: el único camino que la emite es `register`
+  y `login`, y siempre genera un token nuevo. No se acepta un token propuesto por el cliente.
+- CSRF: `SameSite=Lax` protege los POST de origen cruzado. No hay endpoints de escritura con
+  efecto financiero todavía. Cuando existan, se añadirá verificación de origen y, si hace
+  falta, token CSRF por sesión.
+
+## Pendientes conocidos
+
+1. Rotación del token de sesión al iniciar sesión de nuevo y al cambiar contraseña.
+2. Bloqueo progresivo por cuenta, no solo por IP.
+3. Verificación de correo antes de operar.
+4. Recuperación de contraseña con token de un solo uso y caducidad corta.
+5. Listado y cierre remoto de sesiones activas.
+6. Autenticación de segundo factor.
+7. Registro de auditoría (`audit_logs`, §7 de la especificación) para eventos de acceso.
+8. Revisión de dependencias automatizada en CI.
+
+## Verificación
+
+```bash
+bun run typecheck
+bun run lint
+bun run test
+bun run build
+```
+
+Los tests de integración cubren los escenarios de las secciones 1, 3, 5, 7 y 8 contra
+PostgreSQL real. La prueba de carga y el análisis de dependencias todavía no están
+automatizados.

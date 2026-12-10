@@ -1,0 +1,62 @@
+# FinanceOS Backend — slice de autenticación
+
+Backend standalone para FinanceOS. Este slice cubre solo registro e inicio de sesión sobre un esqueleto NestJS con Drizzle y PostgreSQL.
+Rama: `feat/auth-slice`. Spec de producto: `../financesOS.md` (§3, §7, §8, §9, §11, §13).
+
+## Specs
+
+S1. Stack confirmado por el usuario, literal:
+> "Framework: Nest.js, Hash de contraseña: bcrypt, Validación: Valibot, todo lo relacionado fasitify cambialo por nest.js. Y antes de iniciar muestrame la nueva lista de stack tecnologico. Lo reviso y te doy confirmación para que inicies"
+
+S2. Alcance funcional, literal:
+> "implementemos el backend por el momento solo necesito register y login"
+
+S3. Entrega y documentación, literal:
+> "Quedo excelente implemetalo luego de que termines, actuliza el readme y crea el readme para este proyecto"
+
+S4. Entregables técnicos derivados de S1 + spec §8/§11, sin agregar requisitos:
+- `POST /api/v1/auth/register` crea usuario y su workspace privado con rol `OWNER` en una sola transacción.
+- `POST /api/v1/auth/login` verifica bcrypt y emite cookie de sesión `HttpOnly`, `SameSite=Lax`, `Secure` en producción.
+- `POST /api/v1/auth/logout` revoca la sesión y limpia la cookie.
+- `GET /api/v1/auth/me` devuelve el usuario de la sesión actual.
+- Contraseñas con bcrypt coste 12 y rechazo de contraseñas de más de 72 bytes (truncamiento de bcrypt).
+- Email normalizado a minúsculas y único; duplicado responde 409 sin crear nada.
+- Fallo de login genérico: no distingue email inexistente de contraseña incorrecta.
+- Validación server-side con valibot; throttling en rutas de auth.
+
+## Tasks
+
+| ID | Spec | Ruta | Commit |
+| --- | --- | --- | --- |
+| T1 | S1 | inline | `3da304f` — Scaffold: NestJS 12, TS strict, Biome, Compose, env con valibot |
+| T2 | S1, S4 | inline | `3da304f` — Esquema Drizzle + migración `0000_init_auth_tables` |
+| T3 | S2, S4 | inline | `3da304f` — 13 tests de integración escritos primero (RED observado: 404) |
+| T4 | S2, S4 | inline | `3da304f` — Módulo auth: controller, service, sesiones, guard, pipe valibot |
+| T5 | S3 | inline | `eb45018` — README, `docs/SECURITY.md` y este documento |
+| T6 | S1 | gentle-ai-verify / revisión nativa | Verificación independiente por riesgo alto (seguridad) |
+
+## Log
+
+L1 (usuario, literal):
+> "@.././financesOS.md implementemos el backend por el momento solo necesito register y login. Pero antes de empezar hazme la lista del stack tecnologico para este backend y yo te doy aprobado para empezar"
+
+L2 (usuario, literal):
+> "Preguntame nuevamente ya que no pude responder"
+
+L3 (usuario, literal, respuesta al stack propuesto):
+> "Framework: Nest.js, Hash de contraseña: bcrypt, Validación: Valibot, todo lo relacionado fasitify cambialo por nest.js. Y antes de iniciar muestrame la nueva lista de stack tecnologico. Lo reviso y te doy confirmación para que inicies"
+
+L4 (usuario, literal):
+> "Quedo excelente implemetalo luego de que termines, actuliza el readme y crea el readme para este proyecto"
+
+L5 (agente, decisión técnica registrada): bcrypt contradice spec §11 (Argon2id). Se implementa bcrypt por decisión del usuario con mitigaciones: coste 12, rechazo de contraseñas > 72 bytes, nota de desviación en README y `docs/SECURITY.md`. Volver a Argon2id es reemplazar un provider.
+
+L6 (agente, decisión técnica registrada): NestJS exige `class-validator` por defecto; con valibot se implementa `ValibotValidationPipe` propio y los DTO son esquemas, no clases.
+
+L7 (entorno verificado): Node 26.5.0, Bun 1.4.5, Docker 29.10.1, Compose 5.8.1, puerto 5432 libre. Repo `finance-os-backend` estaba vacío y sin git; se inicializa en rama `feat/auth-slice`.
+
+L8 (agente, evidencia de verificación): suite 13/13 verde, `tsc --noEmit` sin errores, `biome check` sin hallazgos, `nest build` correcto y ciclo HTTP real sobre `dist/main.js` verificado con curl (201 en registro, 200 en me, 409 duplicado, 401 en login fallido, 204 en logout, 401 tras logout, 400 con `fields`).
+
+L9 (agente, incidente resuelto): Docker no es accesible para el usuario (sin grupo `docker`); se usó Podman rootless con la misma configuración. El build compilado falló al arrancar porque Biome convirtió a `import type` las clases inyectadas y `tsc` emitía `Function` como metadata; se corrigió con tokens `@Inject(...)` explícitos en las cinco clases con dependencias.
+
+L10 (agente, límite del harness): los subagentes `gentle-ai-worker` y `gentle-ai-verify` no admiten trabajo en este repositorio durante la sesión («Session Git identity changed»), porque el directorio pasó a ser un repositorio Git después de iniciar la sesión. La documentación y la verificación se hicieron en línea; la revisión nativa del proveedor queda como vista externa independiente.
