@@ -19,7 +19,8 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "doctor": "tsx scripts/doctor.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",

@@ -312,6 +312,35 @@ pasa a `Secure`, así que sobre `http://` el navegador la descarta: usa `curl` o
 NODE_ENV=production DATABASE_URL="postgresql://.../postgres"   UPSTASH_REDIS_REST_URL="https://...upstash.io" UPSTASH_REDIS_REST_TOKEN="..."   bun run start:prod
 ```
 
+## Cuando algo falla en el despliegue
+
+`bun run doctor` revisa en orden lo que un 500 esconde y dice cuál es. Sin argumentos usa
+el entorno local; para revisar producción se ejecuta con la configuración de producción:
+
+```bash
+bun run doctor
+
+NODE_ENV=production \
+  DIRECT_DATABASE_URL="postgresql://...:5432/postgres" \
+  DATABASE_URL="postgresql://...:6543/postgres" \
+  UPSTASH_REDIS_REST_URL="https://....upstash.io" UPSTASH_REDIS_REST_TOKEN="..." \
+  bun run doctor
+```
+
+Comprueba configuración, conexión, columnas del esquema, carga de bcrypt y respuesta de
+Upstash, y termina con código distinto de cero si algo falla.
+
+Un 500 en producción suele ser una de estas dos cosas, y se distinguen en un segundo:
+
+| Síntoma | Causa | Arreglo |
+| --- | --- | --- |
+| `register` y `login` dan 500, pero `GET /auth/me` responde 401 | La base de producción no tiene esquema: `/auth/me` sin cookie falla antes de tocar la base | `NODE_ENV=production bun run db:migrate` |
+| Todo da 500, incluido `GET /auth/me` | El arranque falla: falta alguna variable en el ámbito de Vercel | Leer los Runtime Logs y completar las variables |
+
+El error real está en Vercel → Deployments → Functions → Runtime Logs. El filtro de errores
+registra el stack completo en el log y devuelve al cliente un mensaje genérico, así que la
+respuesta del 500 no dice la causa, pero el log sí.
+
 ### En Vercel
 
 Cada ámbito tiene sus propias variables y se configuran una vez en el panel:
@@ -371,6 +400,7 @@ contadores compartidos el rate limiting de `/auth` deja de proteger de verdad.
 | `bun run db:generate` | Genera una migración desde el esquema Drizzle. |
 | `bun run db:migrate` | Aplica las migraciones contra `DIRECT_DATABASE_URL`. |
 | `bun run db:studio` | Drizzle Studio. |
+| `bun run doctor` | Diagnóstico del despliegue: entorno, base de datos, esquema, bcrypt y Upstash. |
 
 ## Contrato de respuesta
 
