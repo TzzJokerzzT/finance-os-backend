@@ -337,6 +337,7 @@ Un 500 en producción suele ser una de estas dos cosas, y se distinguen en un se
 | Síntoma | Causa | Arreglo |
 | --- | --- | --- |
 | `ERR_REQUIRE_ESM` al invocar cualquier ruta: el log nombra `@nestjs/common/index.js` | La función se cargó como CommonJS contra un paquete que solo existe como ESM | El proyecto debe seguir en ESM: `"type": "module"` en `package.json` y `module: NodeNext` en `tsconfig.json`, con `.js` en los imports relativos |
+| El build falla con `[NODE_TYPESCRIPT_ERROR] ... TS2349 ... helmet/index ... has no call signatures` | El chequeo de tipos del builder de Vercel resuelve la variante CommonJS de las declaraciones duales de `helmet` y ve el módulo como no invocable; tu `tsc` resuelve la variante ESM y no lo detecta | `src/app.setup.ts` fija la firma del middleware en un solo punto. La salida fácil — saltar el chequeo de tipos con `buildCommand` — apaga el control para todo el proyecto; no se usa |
 | `register` y `login` dan 500, pero `GET /auth/me` responde 401 | La base de producción no tiene esquema: `/auth/me` sin cookie falla antes de tocar la base | `NODE_ENV=production bun run db:migrate` |
 | Todo da 500, incluido `GET /auth/me` | El arranque falla: falta alguna variable en el ámbito de Vercel | Leer los Runtime Logs y completar las variables |
 
