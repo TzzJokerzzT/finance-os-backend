@@ -143,15 +143,16 @@ por HTTPS (Vercel lo hace).
 
 ```text
 pull request ──> CI (lint, tipos, migraciones, tests, build) ──> vista previa en Vercel
-push a main  ──> CD: migrar producción ──> desplegar a producción
+push a production ──> CD: migrar producción ──> desplegar a producción
 ```
 
-Todo vive en `.github/workflows/`: `ci.yml` y `cd.yml`. Los workflows asumen que la rama de
-producción se llama `main`; si tu rama principal es otra, cámbiala en el disparador `push`.
+Todo vive en `.github/workflows/`: `ci.yml` y `cd.yml`. La rama de producción de este
+repositorio es `production`, y los disparadores `push` de ambos workflows la nombran
+explícitamente (CI cubre también `develop`).
 
 ### CI
 
-Se ejecuta en cada `pull_request` y en cada push a `main`:
+Se ejecuta en cada `pull_request` y en cada push a `production` o `develop`:
 
 | Paso | Comando |
 | --- | --- |
@@ -168,7 +169,7 @@ existen solo durante el job.
 
 ### CD
 
-En push a `main` (o lanzado a mano):
+En push a `production` (o lanzado a mano):
 
 1. **Migrar producción** con `NODE_ENV=production bun run db:migrate`.
 2. **Desplegar a producción** con `vercel deploy --prod`, solo si la migración fue bien.
@@ -179,15 +180,42 @@ secretos a esos flujos.
 
 ### Secretos necesarios
 
-| Secreto | Para qué |
-| --- | --- |
-| `VERCEL_TOKEN` | Desplegar desde Actions. Se crea en Vercel → Account Settings → Tokens. |
-| `VERCEL_ORG_ID` | Identificar la cuenta u organización. Aparece en `.vercel/project.json` tras `vercel link`. |
-| `VERCEL_PROJECT_ID` | Identificar el proyecto. Igual que el anterior. |
-| `PRODUCTION_DIRECT_DATABASE_URL` | Migrar producción: conexión **directa** (puerto 5432), no la del pooler. |
+| Secreto | Dónde | Para qué |
+| --- | --- | --- |
+| `VERCEL_TOKEN` | Repositorio | Desplegar desde Actions. Se crea en Vercel → Account Settings → Tokens. |
+| `VERCEL_ORG_ID` | Repositorio | Identificar la cuenta u organización. Aparece en `.vercel/project.json` tras `vercel link`. |
+| `VERCEL_PROJECT_ID` | Repositorio | Identificar el proyecto. Igual que el anterior. |
+| `PRODUCTION_DIRECT_DATABASE_URL` | Entorno `production` | Migrar producción: conexión **directa** (puerto 5432), no la del pooler. |
 
-Los dos jobs de producción usan el entorno `production` de GitHub, así que puedes exigir
-aprobación manual antes de desplegar.
+**Los tres de Vercel van a nivel de repositorio** porque la vista previa de los pull
+requests también los necesita. Si los guardas solo en el entorno `production`, ese job no
+los ve: la vista previa se omite con un aviso y el PR queda sin URL — no falla, pero
+tampoco despliega nada.
+
+**La cadena de la base de producción va en el entorno `production`**, nunca a nivel de
+repositorio: un job disparado por un pull request no debe poder leerla. Los jobs de
+producción declaran `environment: production`, así que puedes exigir aprobación manual
+antes de migrar y desplegar.
+
+```bash
+# Secretos de repositorio (gh los pide por entrada estándar, no quedan en el historial)
+gh secret set VERCEL_TOKEN
+gh secret set VERCEL_ORG_ID
+gh secret set VERCEL_PROJECT_ID
+
+# Entorno de producción con su propio secreto
+gh api -X PUT repos/{owner}/{repo}/environments/production > /dev/null
+gh secret set PRODUCTION_DIRECT_DATABASE_URL --env production
+```
+
+`gh api -X PUT` crea el entorno si no existe, pero si **ya existe reemplaza sus reglas de
+protección** (aprobaciones requeridas, ramas permitidas) por los valores por defecto del
+cuerpo vacío. Si ya tiene reglas, créalo desde Settings → Environments o vuelve a
+configurarlas después.
+
+Si falta cualquiera de los tres secretos de Vercel, el job de vista previa no falla: emite
+un aviso y se omite. Los jobs de producción **sí fallan**: un despliegue que no ocurre en
+silencio es peor que un pipeline en rojo.
 
 ### Ámbitos de entorno en Vercel
 
@@ -196,7 +224,7 @@ la base de datos por `NODE_ENV`. Por eso cada ámbito necesita su propia configu
 
 | Ámbito de Vercel | Dónde corre | Qué configurar |
 | --- | --- | --- |
-| Production | `main` | `DATABASE_URL` y `DIRECT_DATABASE_URL` de la base de **producción**. |
+| Production | `production` | `DATABASE_URL` y `DIRECT_DATABASE_URL` de la base de **producción**. |
 | Preview | pull requests | `DATABASE_URL` y `DIRECT_DATABASE_URL` de la base de **desarrollo**. Si no, una vista previa escribiría en producción. |
 | Development | `vercel dev` | `TEST_DATABASE_URL` y `TEST_DIRECT_DATABASE_URL`, porque ahí `NODE_ENV=development`. |
 
