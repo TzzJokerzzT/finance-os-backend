@@ -6,8 +6,8 @@ import type { SessionTokenService } from '../../domain/ports/session-token.port'
 import type { IssuedSession, SessionContext } from '../dto/auth.dto';
 
 /**
- * Emisión de sesiones compartida por registro y login: genera el token, guarda solo su
- * hash y devuelve el vencimiento. Un único lugar donde vive esa regla.
+ * Emisión y rotación de sesiones. Un único lugar donde viven las dos reglas: qué se
+ * guarda (solo el hash) y qué pasa con la sesión anterior al emitir una nueva.
  */
 export class SessionIssuer {
   constructor(
@@ -18,22 +18,48 @@ export class SessionIssuer {
     private readonly ttlMs: number,
   ) {}
 
-  async issue(userId: string, context: SessionContext): Promise<IssuedSession> {
+  /** Emite una sesión nueva sin tocar otras. */
+  issue(userId: string, context: SessionContext): Promise<IssuedSession> {
+    return this.rotate(null, userId, context);
+  }
+
+  /**
+   * Emite una sesión nueva y, si el cliente traía una válida, la revoca enlazándola con
+   * la nueva. El token anterior deja de autenticar de inmediato: es la rotación.
+   */
+  async rotate(
+    previousToken: string | null,
+    userId: string,
+    context: SessionContext,
+  ): Promise<IssuedSession> {
     const now = this.clock.now();
     const issued = this.tokens.issue();
+    const sessionId = this.ids.generate();
+    const expiresAt = new Date(now.getTime() + this.ttlMs);
 
     await this.sessions.create(
       Session.start({
-        id: this.ids.generate(),
+        id: sessionId,
         userId,
         tokenHash: issued.hash,
-        expiresAt: new Date(now.getTime() + this.ttlMs),
+        expiresAt,
         now,
         userAgent: context.userAgent,
         ipAddress: context.ipAddress,
       }),
     );
 
-    return { token: issued.token, expiresAt: new Date(now.getTime() + this.ttlMs) };
+    if (previousToken) {
+      const previous = await this.sessions.findByTokenHash(this.tokens.hash(previousToken));
+
+      // Solo se rota una sesión viva del mismo usuario: una cookie vieja o de otra
+      // cuenta no debe tocar nada, y el logout ya la habría revocado.
+      if (previous?.isActive(now) && previous.userId === userId) {
+        previous.markRotated(now, sessionId);
+        await this.sessions.save(previous);
+      }
+    }
+
+    return { token: issued.token, expiresAt };
   }
 }

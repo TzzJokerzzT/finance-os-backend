@@ -91,6 +91,7 @@ import { SessionGuard } from './presentation/http/session.guard';
         WORKSPACE_REPOSITORY,
         SESSION_TOKEN_SERVICE,
         CLOCK,
+        AppConfig,
       ],
       useFactory: (
         users: UserRepository,
@@ -98,8 +99,16 @@ import { SessionGuard } from './presentation/http/session.guard';
         workspaces: WorkspaceRepository,
         tokens: SessionTokenService,
         clock: Clock,
+        config: AppConfig,
       ): GetCurrentUserUseCase =>
-        new GetCurrentUserUseCase(users, sessions, workspaces, tokens, clock),
+        new GetCurrentUserUseCase(
+          users,
+          sessions,
+          workspaces,
+          tokens,
+          clock,
+          config.sessionRotationGraceMs,
+        ),
     },
     SessionGuard,
   ],

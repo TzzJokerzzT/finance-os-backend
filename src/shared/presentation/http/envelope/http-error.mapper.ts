@@ -12,6 +12,10 @@ export interface HttpErrorDescriptor {
 const DOMAIN_ERROR_CATALOG: Record<string, HttpErrorDescriptor> = {
   EMAIL_TAKEN: { status: 409, message: 'Ya existe una cuenta con este correo.' },
   INVALID_CREDENTIALS: { status: 401, message: 'Correo o contraseña incorrectos.' },
+  SESSION_REUSED: {
+    status: 401,
+    message: 'La sesión fue reemplazada. Inicia sesión de nuevo.',
+  },
   UNAUTHENTICATED: { status: 401, message: 'La sesión no es válida o expiró.' },
   INVALID_EMAIL: { status: 400, message: 'El correo no tiene un formato válido.' },
   WEAK_PASSWORD: { status: 400, message: 'La contraseña no cumple la política mínima.' },

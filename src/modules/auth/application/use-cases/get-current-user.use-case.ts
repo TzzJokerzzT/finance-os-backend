@@ -1,5 +1,5 @@
 import type { Clock } from '../../../../shared/application/ports/clock.port';
-import { InvalidSessionError } from '../../domain/errors/auth.errors';
+import { InvalidSessionError, SessionReuseDetectedError } from '../../domain/errors/auth.errors';
 import type { SessionRepository } from '../../domain/ports/session.repository';
 import type { SessionTokenService } from '../../domain/ports/session-token.port';
 import type { UserRepository } from '../../domain/ports/user.repository';
@@ -13,13 +13,27 @@ export class GetCurrentUserUseCase {
     private readonly workspaces: WorkspaceRepository,
     private readonly tokens: SessionTokenService,
     private readonly clock: Clock,
+    private readonly rotationGraceMs: number,
   ) {}
 
   async execute(input: { token: string }): Promise<SessionIdentity> {
     const now = this.clock.now();
-    const session = await this.sessions.findActiveByTokenHash(this.tokens.hash(input.token), now);
+    const session = await this.sessions.findByTokenHash(this.tokens.hash(input.token));
 
     if (!session) {
+      throw new InvalidSessionError();
+    }
+
+    if (!session.isActive(now)) {
+      // Un token que llega después de haber sido reemplazado solo puede venir de una
+      // copia: se revoca toda la familia. Dentro de la ventana de gracia se asume
+      // carrera del propio navegador y no se castiga al usuario.
+      if (session.isReuseAttempt(now, this.rotationGraceMs)) {
+        await this.sessions.revokeAllForUser(session.userId, now, 'reuse');
+
+        throw new SessionReuseDetectedError();
+      }
+
       throw new InvalidSessionError();
     }
 
@@ -30,7 +44,8 @@ export class GetCurrentUserUseCase {
     }
 
     if (session.needsTouch(now)) {
-      await this.sessions.touch(session.id, now);
+      session.touch(now);
+      await this.sessions.save(session);
     }
 
     return {

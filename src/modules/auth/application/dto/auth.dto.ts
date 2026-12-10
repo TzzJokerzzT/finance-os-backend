@@ -10,11 +10,14 @@ export interface RegisterUserInput extends SessionContext {
   email: string;
   password: string;
   displayName: string;
+  /** Token de la sesión que el cliente ya traía, si la hay: se rota al autenticarse. */
+  currentSessionToken: string | null;
 }
 
 export interface LoginInput extends SessionContext {
   email: string;
   password: string;
+  currentSessionToken: string | null;
 }
 
 export interface IssuedSession {

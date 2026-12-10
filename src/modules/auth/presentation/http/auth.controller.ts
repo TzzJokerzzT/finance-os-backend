@@ -31,6 +31,10 @@ import type { RequestWithIdentity } from './request-with-identity';
 import { SessionGuard } from './session.guard';
 import { clearSessionCookie, setSessionCookie } from './session-cookie';
 
+function currentSessionToken(request: RequestWithIdentity, cookieName: string): string | null {
+  return request.cookies?.[cookieName] ?? null;
+}
+
 function sessionContextOf(request: RequestWithIdentity): SessionContext {
   return {
     userAgent: request.headers['user-agent'] ?? null,
@@ -59,6 +63,7 @@ export class AuthController {
     const result = await this.registerUser.execute({
       ...body,
       ...sessionContextOf(request),
+      currentSessionToken: currentSessionToken(request, this.config.sessionCookieName),
     });
 
     setSessionCookie(this.config, response, result.session);
@@ -75,7 +80,11 @@ export class AuthController {
     @Req() request: RequestWithIdentity,
     @Res({ passthrough: true }) response: Response,
   ): Promise<SessionIdentity> {
-    const result = await this.loginUser.execute({ ...body, ...sessionContextOf(request) });
+    const result = await this.loginUser.execute({
+      ...body,
+      ...sessionContextOf(request),
+      currentSessionToken: currentSessionToken(request, this.config.sessionCookieName),
+    });
 
     setSessionCookie(this.config, response, result.session);
 

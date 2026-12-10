@@ -57,6 +57,10 @@ export class AppConfig {
     return this.config.get('SESSION_TTL_DAYS', { infer: true }) * 24 * 60 * 60 * 1000;
   }
 
+  get sessionRotationGraceMs(): number {
+    return this.config.get('SESSION_ROTATION_GRACE_SECONDS', { infer: true }) * 1000;
+  }
+
   get bcryptCost(): number {
     return this.config.get('BCRYPT_COST', { infer: true });
   }

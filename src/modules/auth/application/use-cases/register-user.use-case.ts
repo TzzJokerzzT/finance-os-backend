@@ -43,7 +43,7 @@ export class RegisterUserUseCase {
     });
 
     const created = await this.users.createOwnerAccount({ user, workspace });
-    const session = await this.sessionIssuer.issue(created.user.id, {
+    const session = await this.sessionIssuer.rotate(input.currentSessionToken, created.user.id, {
       userAgent: input.userAgent,
       ipAddress: input.ipAddress,
     });

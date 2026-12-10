@@ -1,11 +1,13 @@
-import type { Session } from '../entities/session';
+import type { Session, SessionRevocationReason } from '../entities/session';
 
 export interface SessionRepository {
   create(session: Session): Promise<void>;
-  /** Solo devuelve sesiones no revocadas y no expiradas. */
-  findActiveByTokenHash(tokenHash: string, now: Date): Promise<Session | null>;
-  touch(id: string, now: Date): Promise<void>;
-  revokeByTokenHash(tokenHash: string, now: Date): Promise<void>;
+  /** Devuelve la sesión sin filtrar por estado: el estado lo decide la entidad. */
+  findByTokenHash(tokenHash: string): Promise<Session | null>;
+  /** Persiste los campos mutables: revocación, linaje y último uso. */
+  save(session: Session): Promise<void>;
+  /** Revoca todas las sesiones activas de un usuario y devuelve cuántas cambió. */
+  revokeAllForUser(userId: string, now: Date, reason: SessionRevocationReason): Promise<number>;
 }
 
 export const SESSION_REPOSITORY = Symbol('SESSION_REPOSITORY');

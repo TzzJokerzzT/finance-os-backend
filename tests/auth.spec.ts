@@ -314,6 +314,66 @@ describe('Autenticación', () => {
     });
   });
 
+  describe('rotación del token', () => {
+    it('al iniciar sesión con la cookie actual, la anterior deja de valer', async () => {
+      const registered = await register(context).expect(201);
+      const previousCookie = sessionCookieOf(registered);
+
+      const loggedIn = await login(context, 'ana.perez@example.com', REGISTRATION.password)
+        .set('Cookie', previousCookie)
+        .expect(200);
+      const freshCookie = sessionCookieOf(loggedIn);
+
+      expect(freshCookie).not.toBe(previousCookie);
+
+      // El token anterior murió en el mismo instante de la rotación. Con la ventana de
+      // gracia por defecto se responde 401 pero no se castiga la sesión vigente: es una
+      // carrera del propio navegador.
+      const reused = await request(server(context))
+        .get(`${API}/me`)
+        .set('Cookie', previousCookie)
+        .expect(401);
+      expect(reused.body.errors.code).toBe('UNAUTHENTICATED');
+
+      await request(server(context)).get(`${API}/me`).set('Cookie', freshCookie).expect(200);
+    });
+
+    it('fuera de la ventana de gracia, reutilizar el token anterior revoca todas las sesiones', async () => {
+      const strict = await createTestApp({ config: { SESSION_ROTATION_GRACE_SECONDS: 0 } });
+
+      try {
+        const registered = await register(strict).expect(201);
+        const previousCookie = sessionCookieOf(registered);
+
+        const loggedIn = await login(strict, 'ana.perez@example.com', REGISTRATION.password)
+          .set('Cookie', previousCookie)
+          .expect(200);
+        const freshCookie = sessionCookieOf(loggedIn);
+
+        // La gracia es 0, así que basta con que el reloj avance algo entre las dos
+        // peticiones para que el reuso deje de ser ambiguo.
+        await new Promise((resolve) => setTimeout(resolve, 25));
+
+        const reused = await request(server(strict))
+          .get(`${API}/me`)
+          .set('Cookie', previousCookie)
+          .expect(401);
+
+        expect(reused.body).toEqual({
+          status: 'error',
+          data: null,
+          message: 'La sesión fue reemplazada. Inicia sesión de nuevo.',
+          errors: { code: 'SESSION_REUSED', fields: null },
+        });
+
+        // Al detectar el reuso se revoca la familia completa, incluida la vigente.
+        await request(server(strict)).get(`${API}/me`).set('Cookie', freshCookie).expect(401);
+      } finally {
+        await strict.close();
+      }
+    });
+  });
+
   describe('límite de intentos', () => {
     it('bloquea el login tras superar el límite configurado', async () => {
       const limited = await createTestApp({ config: { THROTTLE_AUTH_LIMIT: 3 } });

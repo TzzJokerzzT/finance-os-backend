@@ -71,6 +71,8 @@ export const envSchema = v.object({
     'fos_session',
   ),
   SESSION_TTL_DAYS: intFromEnv(30, { min: 1, max: 365 }),
+  /** Ventana en la que un token recién rotado no se considera robo (carreras del navegador). */
+  SESSION_ROTATION_GRACE_SECONDS: intFromEnv(60, { min: 0, max: 3600 }),
   BCRYPT_COST: intFromEnv(12, { min: 10, max: 15 }),
   THROTTLE_TTL_SECONDS: intFromEnv(60, { min: 1, max: 3600 }),
   THROTTLE_GLOBAL_LIMIT: intFromEnv(100, { min: 1, max: 100000 }),

@@ -24,6 +24,14 @@ export class InvalidSessionError extends DomainError {
   }
 }
 
+export class SessionReuseDetectedError extends DomainError {
+  readonly code = 'SESSION_REUSED';
+
+  constructor() {
+    super('La sesión ya fue reemplazada por otra');
+  }
+}
+
 export class InvalidEmailError extends DomainError {
   readonly code = 'INVALID_EMAIL';
 

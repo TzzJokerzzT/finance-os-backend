@@ -1,9 +1,23 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { type Database, DRIZZLE } from '../../../../shared/infrastructure/database/database.module';
 import { sessions } from '../../../../shared/infrastructure/database/schema';
-import { Session } from '../../domain/entities/session';
+import { Session, type SessionRevocationReason } from '../../domain/entities/session';
 import type { SessionRepository } from '../../domain/ports/session.repository';
+
+const SESSION_COLUMNS = {
+  id: sessions.id,
+  userId: sessions.userId,
+  tokenHash: sessions.tokenHash,
+  expiresAt: sessions.expiresAt,
+  lastUsedAt: sessions.lastUsedAt,
+  revokedAt: sessions.revokedAt,
+  revokedReason: sessions.revokedReason,
+  rotatedAt: sessions.rotatedAt,
+  rotatedToId: sessions.rotatedToId,
+  userAgent: sessions.userAgent,
+  ipAddress: sessions.ipAddress,
+};
 
 @Injectable()
 export class DrizzleSessionRepository implements SessionRepository {
@@ -17,46 +31,55 @@ export class DrizzleSessionRepository implements SessionRepository {
       expiresAt: session.expiresAt,
       lastUsedAt: session.lastUsedAt,
       revokedAt: session.revokedAt,
+      revokedReason: session.revokedReason,
+      rotatedAt: session.rotatedAt,
+      rotatedToId: session.rotatedToId,
       userAgent: session.userAgent,
       ipAddress: session.ipAddress,
     });
   }
 
-  async findActiveByTokenHash(tokenHash: string, now: Date): Promise<Session | null> {
+  async findByTokenHash(tokenHash: string): Promise<Session | null> {
     const rows = await this.db
-      .select({
-        id: sessions.id,
-        userId: sessions.userId,
-        tokenHash: sessions.tokenHash,
-        expiresAt: sessions.expiresAt,
-        lastUsedAt: sessions.lastUsedAt,
-        revokedAt: sessions.revokedAt,
-        userAgent: sessions.userAgent,
-        ipAddress: sessions.ipAddress,
-      })
+      .select(SESSION_COLUMNS)
       .from(sessions)
-      .where(
-        and(
-          eq(sessions.tokenHash, tokenHash),
-          isNull(sessions.revokedAt),
-          gt(sessions.expiresAt, now),
-        ),
-      )
+      .where(eq(sessions.tokenHash, tokenHash))
       .limit(1);
 
     const row = rows[0];
 
-    return row ? Session.fromPersistence(row) : null;
+    return row
+      ? Session.fromPersistence({
+          ...row,
+          revokedReason: row.revokedReason as SessionRevocationReason | null,
+        })
+      : null;
   }
 
-  async touch(id: string, now: Date): Promise<void> {
-    await this.db.update(sessions).set({ lastUsedAt: now }).where(eq(sessions.id, id));
-  }
-
-  async revokeByTokenHash(tokenHash: string, now: Date): Promise<void> {
+  async save(session: Session): Promise<void> {
     await this.db
       .update(sessions)
-      .set({ revokedAt: now })
-      .where(and(eq(sessions.tokenHash, tokenHash), isNull(sessions.revokedAt)));
+      .set({
+        revokedAt: session.revokedAt,
+        revokedReason: session.revokedReason,
+        rotatedAt: session.rotatedAt,
+        rotatedToId: session.rotatedToId,
+        lastUsedAt: session.lastUsedAt,
+      })
+      .where(eq(sessions.id, session.id));
+  }
+
+  async revokeAllForUser(
+    userId: string,
+    now: Date,
+    reason: SessionRevocationReason,
+  ): Promise<number> {
+    const revoked = await this.db
+      .update(sessions)
+      .set({ revokedAt: now, revokedReason: reason })
+      .where(and(eq(sessions.userId, userId), isNull(sessions.revokedAt)))
+      .returning({ id: sessions.id });
+
+    return revoked.length;
   }
 }

@@ -10,6 +10,15 @@ export class LogoutUseCase {
   ) {}
 
   async execute(input: { token: string }): Promise<void> {
-    await this.sessions.revokeByTokenHash(this.tokens.hash(input.token), this.clock.now());
+    const now = this.clock.now();
+    const session = await this.sessions.findByTokenHash(this.tokens.hash(input.token));
+
+    if (!session?.isActive(now)) {
+      return;
+    }
+
+    // Motivo `logout`: una salida normal nunca debe confundirse con un token robado.
+    session.revoke(now, 'logout');
+    await this.sessions.save(session);
   }
 }

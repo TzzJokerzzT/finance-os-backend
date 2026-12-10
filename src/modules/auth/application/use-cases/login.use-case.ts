@@ -31,7 +31,7 @@ export class LoginUseCase {
       throw new InvalidCredentialsError();
     }
 
-    const session = await this.sessionIssuer.issue(user.id, {
+    const session = await this.sessionIssuer.rotate(input.currentSessionToken, user.id, {
       userAgent: input.userAgent,
       ipAddress: input.ipAddress,
     });

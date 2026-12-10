@@ -52,6 +52,11 @@ export const sessions = pgTable(
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     lastUsedAt: timestamp('last_used_at', { withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    /** Motivo de la revocación: cierre de sesión, rotación o reuso detectado. */
+    revokedReason: text('revoked_reason'),
+    /** Linaje: sesión que reemplazó a esta al rotar el token. */
+    rotatedToId: uuid('rotated_to_id'),
+    rotatedAt: timestamp('rotated_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

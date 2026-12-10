@@ -55,29 +55,74 @@ describe('PasswordPolicy', () => {
 
 describe('Session', () => {
   const now = new Date('2026-01-01T00:00:00Z');
-  const session = Session.start({
-    id: 's1',
-    userId: 'u1',
-    tokenHash: 'hash',
-    expiresAt: new Date(now.getTime() + 60_000),
-    now,
-    userAgent: null,
-    ipAddress: null,
-  });
+  const freshSession = () =>
+    Session.start({
+      id: 's1',
+      userId: 'u1',
+      tokenHash: 'hash',
+      expiresAt: new Date(now.getTime() + 60_000),
+      now,
+      userAgent: null,
+      ipAddress: null,
+    });
 
   it('está activa mientras no venza ni se revoque', () => {
-    expect(session.isActive(now)).toBe(true);
-    expect(session.isActive(new Date(now.getTime() + 61_000))).toBe(false);
+    expect(freshSession().isActive(now)).toBe(true);
+    expect(freshSession().isActive(new Date(now.getTime() + 61_000))).toBe(false);
   });
 
-  it('deja de estar activa al revocarse', () => {
-    session.revoke(now);
+  it('deja de estar activa al revocarse y guarda el motivo', () => {
+    const session = freshSession();
+    session.revoke(now, 'logout');
 
     expect(session.isActive(now)).toBe(false);
     expect(session.revokedAt).toEqual(now);
+    expect(session.revokedReason).toBe('logout');
+  });
+
+  it('la rotación marca el motivo y el linaje', () => {
+    const session = freshSession();
+    session.markRotated(now, 's2');
+
+    expect(session.isActive(now)).toBe(false);
+    expect(session.revokedReason).toBe('rotated');
+    expect(session.rotatedToId).toBe('s2');
+    expect(session.rotatedAt).toEqual(now);
+  });
+
+  it('solo cuenta como reuso un token rotado y usado fuera de la gracia', () => {
+    const rotated = Session.start({
+      id: 's1',
+      userId: 'u1',
+      tokenHash: 'hash',
+      expiresAt: new Date(now.getTime() + 60_000),
+      now,
+      userAgent: null,
+      ipAddress: null,
+    });
+    rotated.markRotated(now, 's2');
+
+    expect(rotated.isReuseAttempt(new Date(now.getTime() + 30_000), 60_000)).toBe(false);
+    expect(rotated.isReuseAttempt(new Date(now.getTime() + 61_000), 60_000)).toBe(true);
+
+    // Una sesión cerrada con logout nunca es un reuso, por vieja que sea.
+    const closed = Session.start({
+      id: 's3',
+      userId: 'u1',
+      tokenHash: 'hash-3',
+      expiresAt: new Date(now.getTime() + 60_000),
+      now,
+      userAgent: null,
+      ipAddress: null,
+    });
+    closed.revoke(now, 'logout');
+
+    expect(closed.isReuseAttempt(new Date(now.getTime() + 86_400_000), 60_000)).toBe(false);
   });
 
   it('pide refrescar lastUsedAt solo pasado el intervalo', () => {
+    const session = freshSession();
+
     expect(session.needsTouch(new Date(now.getTime() + 30_000))).toBe(false);
     expect(session.needsTouch(new Date(now.getTime() + 61 * 60 * 1000))).toBe(true);
   });
