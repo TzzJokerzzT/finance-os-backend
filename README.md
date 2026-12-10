@@ -167,6 +167,7 @@ inicia y muestra todos los errores juntos, nombrando la variable.
 | `CORS_ORIGIN` | no | `http://localhost:3000` | Origen exacto del frontend, con credenciales. |
 | `SESSION_COOKIE_NAME` | no | `fos_session` | Nombre de la cookie de sesión. |
 | `SESSION_TTL_DAYS` | no | `30` | Vida de la sesión, en días (1–365). |
+| `SESSION_ROTATION_GRACE_SECONDS` | no | `60` | Ventana en la que un token recién rotado no se trata como robo (carreras del navegador). |
 | `BCRYPT_COST` | no | `12` | Coste de bcrypt (10–15). |
 | `THROTTLE_TTL_SECONDS` | no | `60` | Ventana de conteo del rate limiting. |
 | `THROTTLE_GLOBAL_LIMIT` | no | `100` | Cupo por ventana en rutas sin perfil propio. |
@@ -236,6 +237,7 @@ construye; ningún controlador lo repite.
 | `WEAK_PASSWORD` | 400 | La contraseña no cumple la política mínima. |
 | `UNAUTHENTICATED` | 401 | No hay sesión válida: cookie ausente, token inexistente, expirado o revocado. |
 | `INVALID_CREDENTIALS` | 401 | Correo o contraseña incorrectos. |
+| `SESSION_REUSED` | 401 | Se presentó un token que ya había sido reemplazado: se revocaron todas las sesiones del usuario. |
 | `EMAIL_TAKEN` | 409 | El correo ya está registrado. |
 | `TOO_MANY_REQUESTS` | 429 | Se superó el cupo de la ventana. |
 | `INTERNAL_ERROR` | 500 | Error no controlado; el detalle solo queda en el log del servidor. |
@@ -330,6 +332,9 @@ fue revocada.
 - **Contraseñas**: bcrypt con coste 12, sin excepciones. El hash nunca sale de la base.
 - **Sesiones**: token aleatorio de 32 bytes; la base guarda solo su SHA-256. Expiración y
   revocación se comprueban en cada petición, no solo al emitir.
+- **Rotación de token**: al volver a autenticarse, la sesión anterior se revoca y se enlaza
+  con la nueva. Si un token ya reemplazado se presenta fuera de la ventana de gracia, se
+  interpreta como robo y se revocan todas las sesiones del usuario (`SESSION_REUSED`).
 - **Cookies**: `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` cuando `NODE_ENV=production`,
   y expiración alineada con `SESSION_TTL_DAYS`.
 - **Enumeración de cuentas**: mismo cuerpo y mismo tiempo de respuesta para correo
@@ -382,11 +387,11 @@ src/
     ├── presentation/http/         Controlador, esquemas valibot, guarda, decoradores
     └── auth.module.ts             Raíz de composición: puertos → adaptadores, casos de uso
 tests/
-├── auth.spec.ts                   14 tests de la API por HTTP
+├── auth.spec.ts                   16 tests de la API por HTTP
 ├── env.spec.ts                    8 tests de validación del entorno
 ├── rate-limit.spec.ts             7 tests de los contadores
-├── domain/auth-domain.spec.ts     9 tests de dominio, sin framework ni base de datos
-├── application/auth-use-cases.spec.ts  6 tests de casos de uso con dobles en memoria
+├── domain/auth-domain.spec.ts     11 tests de dominio, sin framework ni base de datos
+├── application/auth-use-cases.spec.ts  11 tests de casos de uso con dobles en memoria
 ├── helpers/test-app.ts            Arranque de la app contra la base de test
 └── setup.ts                       Entorno de la suite
 ```
@@ -414,19 +419,23 @@ export DB_SSL=require                                   # disable si es un Postg
 bun run test
 ```
 
-44 tests en cinco archivos:
+53 tests en cinco archivos:
 
-- **API** (`auth.spec.ts`, 14): sobre de éxito y de error; registro con workspace y membresía
+- **API** (`auth.spec.ts`, 16): sobre de éxito y de error; registro con workspace y membresía
   `OWNER`; hash bcrypt de coste 12; cookie con sus atributos; duplicado con distinto uso de
   mayúsculas → `409` sin registros nuevos; validación → `400` con `errors.fields`;
   contraseñas de 72 bytes aceptadas y de 73 rechazadas, contando bytes UTF-8; login válido e
   inválido; correo inexistente indistinguible de contraseña errónea; `me` con y sin cookie;
-  logout que revoca y responde `204` sin cuerpo; rate limiting con cupo 3 → `429`.
-- **Dominio** (`domain/auth-domain.spec.ts`, 9): normalización de correo, formato inválido,
-  longitud del nombre, política de contraseña en bytes, y ciclo de vida de la sesión.
-- **Casos de uso** (`application/auth-use-cases.spec.ts`, 6): registro, correo duplicado,
-  contraseña débil, login válido, login inválido y equivalencia entre correo inexistente y
-  mal formado. Todo con dobles en memoria: sin NestJS, sin base de datos y sin HTTP.
+  logout que revoca y responde `204` sin cuerpo; rate limiting con cupo 3 → `429`;
+  rotación al iniciar sesión y reuso de un token reemplazado con y sin ventana de gracia.
+- **Dominio** (`domain/auth-domain.spec.ts`, 11): normalización de correo, formato inválido,
+  longitud del nombre, política de contraseña en bytes, ciclo de vida de la sesión y regla
+  de reuso (solo un token rotado fuera de la gracia cuenta como robo).
+- **Casos de uso** (`application/auth-use-cases.spec.ts`, 11): registro, correo duplicado,
+  contraseña débil, login válido, login inválido, equivalencia entre correo inexistente y mal
+  formado, y la rotación completa: revocación con linaje, gracia, reuso que revoca la familia
+  y logout que nunca se confunde con robo. Todo con dobles en memoria: sin NestJS, sin base de
+  datos y sin HTTP.
 - **Entorno** (`env.spec.ts`, 8) y **contadores** (`rate-limit.spec.ts`, 7: selección del
   almacenamiento, conteo y bloqueo en memoria y en Redis, separación por clave y falla abierta).
 

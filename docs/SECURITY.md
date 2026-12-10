@@ -57,6 +57,24 @@ responder de inmediato delata que el correo no existe).
 - Un token inventado no autentica porque la búsqueda es por hash exacto y solo considera
   sesiones no revocadas y no expiradas.
 
+### 3.1 Rotación de token y detección de reuso
+
+Un token que vive para siempre vale para siempre, incluso en manos de quien lo robó. Por eso
+la sesión se rota: al volver a autenticarse (registro o login llevando una cookie viva), la
+sesión anterior se revoca con motivo `rotated` y queda enlazada con la nueva
+(`rotated_to_id`). El token anterior deja de autenticar en el mismo instante.
+
+La rotación habilita la detección de reuso, que es su verdadero valor: si llega un token que
+ya fue reemplazado, quien lo envía conserva una copia. En ese caso se revocan **todas** las
+sesiones del usuario con motivo `reuse` y se responde `401 SESSION_REUSED`.
+
+La ventana `SESSION_ROTATION_GRACE_SECONDS` (60 s por defecto) existe para no castigar al
+usuario por una carrera legítima: dos pestañas que disparan peticiones en el mismo instante
+de la rotación. Dentro de esa ventana el token viejo recibe `401` sin revocar la familia.
+
+Pendiente: el mismo mecanismo debe dispararse al cambiar la contraseña. El servicio de
+rotación ya lo permite; falta el endpoint que lo invoque.
+
 ### 4. Filtración de la tabla de sesiones
 
 - Mitigación: la base guarda `sha256(token)`, nunca el token. Quien lea la tabla no puede
