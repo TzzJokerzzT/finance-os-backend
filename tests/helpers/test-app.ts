@@ -9,6 +9,7 @@ import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
 import { AppConfig } from '../../src/shared/infrastructure/config/app-config';
 import { type Env, validateEnv } from '../../src/shared/infrastructure/config/env';
+import { resolveMigrationUrl } from '../../src/shared/infrastructure/database/connection-target';
 import { type Database, DRIZZLE } from '../../src/shared/infrastructure/database/database.module';
 
 const MIGRATIONS_FOLDER = 'src/shared/infrastructure/database/migrations';
@@ -20,7 +21,7 @@ async function applyMigrations(): Promise<void> {
     return;
   }
 
-  const client = postgres(process.env.DATABASE_URL as string, { max: 1 });
+  const client = postgres(resolveMigrationUrl(process.env) as string, { max: 1 });
 
   try {
     await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });

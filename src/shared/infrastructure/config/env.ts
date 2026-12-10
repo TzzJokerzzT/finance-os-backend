@@ -47,15 +47,14 @@ const postgresUrl = configuredUrl(
 export const envSchema = v.object({
   NODE_ENV: v.optional(v.picklist(['development', 'test', 'production']), 'development'),
   PORT: intFromEnv(4000, { min: 1, max: 65535 }),
-  DATABASE_URL: v.pipe(
-    v.string('Es obligatoria.'),
-    v.check(
-      (value) => value.startsWith('postgres') && !hasPlaceholder(value),
-      'Debe empezar por postgres:// o postgresql:// y no contener una plantilla sin reemplazar.',
-    ),
-  ),
-  /** Conexión directa (sin pooler) para migraciones. En Supabase es el host :5432. */
+  /** Producción. Obligatoria cuando NODE_ENV=production. */
+  DATABASE_URL: v.optional(postgresUrl),
+  /** Conexión directa de producción, solo para migraciones. */
   DIRECT_DATABASE_URL: v.optional(postgresUrl),
+  /** Desarrollo y test. Obligatoria fuera de producción; la app nunca usa la de producción. */
+  TEST_DATABASE_URL: v.optional(postgresUrl),
+  /** Conexión directa de desarrollo y test, solo para migraciones. */
+  TEST_DIRECT_DATABASE_URL: v.optional(postgresUrl),
   DB_SSL: v.optional(v.picklist(['require', 'disable']), 'require'),
   /** En serverless cada instancia debe abrir muy pocas conexiones. */
   DB_POOL_MAX: intFromEnv(1, { min: 1, max: 20 }),
@@ -106,15 +105,21 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   // En producción el rate limiting debe ser compartido entre instancias: sin Redis
   // los límites de /auth se contarían por instancia y los cold starts los reinician.
   if (env.NODE_ENV === 'production') {
-    const missing = (['UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN'] as const).filter(
-      (key) => !env[key],
-    );
+    const missing = (
+      ['DATABASE_URL', 'UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN'] as const
+    ).filter((key) => !env[key]);
 
     if (missing.length > 0) {
       throw new Error(
         `Configuración de entorno inválida:\n  - Faltan variables obligatorias en producción: ${missing.join(', ')}.`,
       );
     }
+  } else if (!env.TEST_DATABASE_URL) {
+    // Sin esto, un entorno de desarrollo arrancaría sin base propia; y si además tuviera
+    // DATABASE_URL, acabaría apuntando a producción.
+    throw new Error(
+      `Configuración de entorno inválida:\n  - TEST_DATABASE_URL es obligatoria fuera de producción (NODE_ENV=${env.NODE_ENV}): la aplicación no debe usar la base de producción.`,
+    );
   }
 
   return env;

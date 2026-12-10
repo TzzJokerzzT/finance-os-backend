@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { defineConfig } from 'drizzle-kit';
+import { resolveMigrationUrl } from './src/shared/infrastructure/database/connection-target';
 
 const fallbackUrl = 'postgres://finance_os:finance_os_dev@localhost:5432/finance_os';
 
@@ -8,8 +9,9 @@ export default defineConfig({
   out: './src/shared/infrastructure/database/migrations',
   dialect: 'postgresql',
   dbCredentials: {
-    // Migrar exige una sesión estable: en Supabase es la conexión directa (:5432).
-    url: process.env.DIRECT_DATABASE_URL ?? process.env.DATABASE_URL ?? fallbackUrl,
+    // Migrar exige una sesión estable: la conexión directa del entorno (:5432).
+    // Sin NODE_ENV=production se migra la base de desarrollo, nunca la de producción.
+    url: resolveMigrationUrl(process.env) ?? fallbackUrl,
   },
   strict: true,
   verbose: true,

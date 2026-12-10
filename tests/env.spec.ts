@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { validateEnv } from '../src/shared/infrastructure/config/env';
 
-const BASE = { DATABASE_URL: 'postgresql://user:pass@host:5432/db' };
+const PRODUCTION_URL = 'postgresql://prod:pass@prod-host:6543/db';
+const DEVELOPMENT_URL = 'postgresql://dev:pass@dev-host:6543/db';
+const BASE = { TEST_DATABASE_URL: DEVELOPMENT_URL };
 const REDIS = {
   UPSTASH_REDIS_REST_URL: 'https://redis.upstash.io',
   UPSTASH_REDIS_REST_TOKEN: 'token',
@@ -18,17 +20,33 @@ describe('Validación del entorno', () => {
     expect(env.UPSTASH_REDIS_REST_TOKEN).toBeUndefined();
   });
 
-  it('exige Redis en producción para que el rate limiting sea compartido', () => {
-    expect(() => validateEnv({ ...BASE, NODE_ENV: 'production' })).toThrow(
-      /Faltan variables obligatorias en producción: UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN/,
+  it('en producción exige su base, aunque exista la de desarrollo', () => {
+    expect(() => validateEnv({ ...BASE, NODE_ENV: 'production', ...REDIS })).toThrow(
+      /Faltan variables obligatorias en producción: DATABASE_URL/,
     );
   });
 
-  it('acepta producción con Redis configurado', () => {
-    const env = validateEnv({ ...BASE, NODE_ENV: 'production', ...REDIS });
+  it('acepta producción con su base y Redis configurados', () => {
+    const env = validateEnv({
+      ...BASE,
+      NODE_ENV: 'production',
+      DATABASE_URL: PRODUCTION_URL,
+      ...REDIS,
+    });
 
     expect(env.NODE_ENV).toBe('production');
-    expect(env.UPSTASH_REDIS_REST_URL).toBe(REDIS.UPSTASH_REDIS_REST_URL);
+    expect(env.DATABASE_URL).toBe(PRODUCTION_URL);
+  });
+
+  it('fuera de producción exige la base de desarrollo y test', () => {
+    expect(() => validateEnv({ NODE_ENV: 'development' })).toThrow(/TEST_DATABASE_URL/);
+    expect(() => validateEnv({ NODE_ENV: 'test' })).toThrow(/TEST_DATABASE_URL/);
+  });
+
+  it('acepta desarrollo con DATABASE_URL presente: la de producción no se usa', () => {
+    const env = validateEnv({ ...BASE, DATABASE_URL: PRODUCTION_URL, NODE_ENV: 'development' });
+
+    expect(env.TEST_DATABASE_URL).toBe(DEVELOPMENT_URL);
   });
 
   it('nombra la variable cuando un valor no es válido', () => {
@@ -37,14 +55,16 @@ describe('Validación del entorno', () => {
     expect(() => validateEnv({ ...BASE, BCRYPT_COST: '4' })).toThrow(/BCRYPT_COST/);
   });
 
-  it('exige una cadena de conexión PostgreSQL', () => {
-    expect(() => validateEnv({})).toThrow(/DATABASE_URL/);
-    expect(() => validateEnv({ DATABASE_URL: 'mysql://host/db' })).toThrow(/DATABASE_URL/);
+  it('exige cadenas de conexión PostgreSQL y no de otro motor', () => {
+    expect(() => validateEnv({})).toThrow(/TEST_DATABASE_URL/);
+    expect(() => validateEnv({ TEST_DATABASE_URL: 'mysql://host/db' })).toThrow(
+      /TEST_DATABASE_URL/,
+    );
   });
 
   it('rechaza valores de plantilla sin reemplazar', () => {
     expect(() =>
-      validateEnv({ DATABASE_URL: 'postgresql://postgres.<proyecto>:<password>@host/db' }),
+      validateEnv({ TEST_DATABASE_URL: 'postgresql://postgres.<proyecto>:<password>@host/db' }),
     ).toThrow(/plantilla sin reemplazar/);
 
     expect(() =>

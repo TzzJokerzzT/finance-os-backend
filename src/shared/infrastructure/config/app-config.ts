@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { RateLimitProfile } from '../../application/rate-limit';
+import { resolveDatabaseUrl } from '../database/connection-target';
 import type { Env } from './env';
 
 /** Acceso tipado a la configuración ya validada por `validateEnv`. */
@@ -20,13 +21,20 @@ export class AppConfig {
     return this.config.get('PORT', { infer: true });
   }
 
+  /** Conexión según el entorno: producción usa su base, el resto la de desarrollo y test. */
   get databaseUrl(): string {
-    return this.config.get('DATABASE_URL', { infer: true });
-  }
+    const url = resolveDatabaseUrl({
+      NODE_ENV: this.nodeEnv,
+      DATABASE_URL: this.config.get('DATABASE_URL', { infer: true }),
+      TEST_DATABASE_URL: this.config.get('TEST_DATABASE_URL', { infer: true }),
+    });
 
-  /** Conexión directa para migraciones; si no se define, se usa `DATABASE_URL`. */
-  get directDatabaseUrl(): string {
-    return this.config.get('DIRECT_DATABASE_URL', { infer: true }) ?? this.databaseUrl;
+    // `validateEnv` ya lo garantiza; esto impide construir la app con una conexión vacía.
+    if (!url) {
+      throw new Error(`No hay cadena de conexión configurada para NODE_ENV=${this.nodeEnv}.`);
+    }
+
+    return url;
   }
 
   get dbSsl(): 'require' | 'disable' {

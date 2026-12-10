@@ -4,16 +4,15 @@
  */
 process.env.NODE_ENV = 'test';
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-
-if (!testDatabaseUrl) {
+if (!process.env.TEST_DATABASE_URL) {
   throw new Error(
-    'Define TEST_DATABASE_URL con la base de datos de test (una rama de desarrollo en Supabase). ' +
+    'Define TEST_DATABASE_URL con la base de datos de desarrollo y test (una rama de Supabase). ' +
       'La suite corre contra PostgreSQL real, nunca contra mocks.',
   );
 }
 
-process.env.DATABASE_URL = testDatabaseUrl;
+// No se copia a DATABASE_URL: la aplicación resuelve la conexión por NODE_ENV y así la
+// suite prueba la misma regla que producción, sin poder tocar la base de producción.
 
 // Determinismo: la suite usa el contador en memoria, no la instancia de Upstash del
 // desarrollador. Sin esto, un entorno con Upstash configurado cambiaría el resultado
