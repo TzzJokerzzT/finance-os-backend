@@ -29,9 +29,10 @@ responder de inmediato delata que el correo no existe).
 
 ### 2. Fuerza bruta y credential stuffing
 
-- Mitigación: `@nestjs/throttler` con un perfil `auth` más estricto que el global y un perfil
-  `register` más estricto todavía. `trust proxy` está configurado para que detrás de un proxy
-  el conteo use la IP real del cliente y no la del proxy.
+- Mitigación: una guarda propia (`RateLimitGuard`) lee el perfil de la ruta y el cupo de la
+  configuración: `register` es más estricto que `auth`, y las rutas sin perfil consumen el
+  global. `trust proxy` está configurado para que detrás de un proxy el conteo use la IP real
+  del cliente y no la del proxy.
 - Los contadores viven en **Upstash Redis**, no en memoria del proceso. En Vercel cada
   instancia tendría su propio contador y los cold starts lo reiniciarían: el límite pasaría a
   ser «por instancia», que no es un límite. Con `NODE_ENV=production` el arranque falla si
@@ -96,8 +97,9 @@ silencio.
 
 - Mitigación: el entorno se valida con valibot al arrancar y el proceso no inicia con valores
   fuera de rango; el mensaje de error nombra la variable concreta, que es lo que se lee en un
-  log de cold start. `BCRYPT_COST` admite 10–15, con 12 por defecto. `Secure` en la cookie
-  está atado a `NODE_ENV=production`.
+  log de cold start. Un valor con `<...>` sin reemplazar se rechaza: copiar la plantilla de
+  entorno ya no puede arrancar la aplicación con una configuración falsa. `BCRYPT_COST` admite
+  10–15, con 12 por defecto. `Secure` en la cookie está atado a `NODE_ENV=production`.
 - Pendiente: gestión de secretos por entorno (nada de `.env` en servidores) y comprobación de
   despliegue sobre HTTPS obligatorio.
 
