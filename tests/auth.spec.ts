@@ -1,0 +1,293 @@
+import request from 'supertest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { sessions, users, workspaceMembers, workspaces } from '../src/database/schema';
+import { createTestApp, type TestApp } from './helpers/test-app';
+
+const API = '/api/v1/auth';
+const SESSION_COOKIE = 'fos_session';
+
+const REGISTRATION = {
+  email: 'Ana.Perez@Example.com',
+  password: 'secreto-seguro-123',
+  displayName: 'Ana Pérez',
+};
+
+function server(context: TestApp) {
+  return context.app.getHttpServer();
+}
+
+function register(context: TestApp, payload: Record<string, unknown> = REGISTRATION) {
+  return request(server(context)).post(`${API}/register`).send(payload);
+}
+
+function login(context: TestApp, email: string, password: string) {
+  return request(server(context)).post(`${API}/login`).send({ email, password });
+}
+
+/** Devuelve la cookie de sesión completa, con todos sus atributos. */
+function sessionSetCookie(response: { headers: Record<string, unknown> }): string {
+  const header = response.headers['set-cookie'];
+  const cookies = Array.isArray(header)
+    ? (header as string[])
+    : typeof header === 'string'
+      ? [header]
+      : [];
+  const found = cookies.find((cookie) => cookie.startsWith(`${SESSION_COOKIE}=`));
+
+  if (!found) {
+    throw new Error('La respuesta no incluyó la cookie de sesión.');
+  }
+
+  return found;
+}
+
+/** Extrae el par `nombre=valor`, tal como lo enviaría el navegador. */
+function sessionCookieOf(response: { headers: Record<string, unknown> }): string {
+  return sessionSetCookie(response).split(';')[0] as string;
+}
+
+async function countSessions(context: TestApp): Promise<number> {
+  const rows = await context.db.select({ id: sessions.id }).from(sessions);
+  return rows.length;
+}
+
+describe('Autenticación', () => {
+  let context: TestApp;
+
+  beforeAll(async () => {
+    context = await createTestApp();
+  });
+
+  beforeEach(async () => {
+    await context.reset();
+  });
+
+  afterAll(async () => {
+    await context.close();
+  });
+
+  describe('POST /auth/register', () => {
+    it('crea usuario, espacio privado y membresía OWNER, y abre sesión', async () => {
+      // S4: registro con workspace privado en una sola transacción y cookie HttpOnly.
+      const response = await register(context).expect(201);
+
+      expect(response.body.user).toMatchObject({
+        email: 'ana.perez@example.com',
+        displayName: 'Ana Pérez',
+      });
+      expect(response.body.user.id).toEqual(expect.any(String));
+      expect(response.body.workspace).toMatchObject({ role: 'OWNER' });
+      expect(response.body).not.toHaveProperty('password');
+      expect(JSON.stringify(response.body)).not.toContain(REGISTRATION.password);
+
+      const cookie = sessionCookieOf(response);
+      const setCookie = sessionSetCookie(response);
+      expect(setCookie).toContain('HttpOnly');
+      expect(setCookie).toContain('SameSite=Lax');
+      expect(setCookie).toContain('Path=/');
+      // NODE_ENV=test no es HTTPS: la cookie no puede exigir Secure o el navegador la descarta.
+      expect(setCookie).not.toContain('Secure');
+      expect(cookie.length).toBeGreaterThan(SESSION_COOKIE.length + 20);
+
+      const userRows = await context.db
+        .select({ id: users.id, email: users.email, passwordHash: users.passwordHash })
+        .from(users);
+      expect(userRows).toHaveLength(1);
+      const user = userRows[0] as (typeof userRows)[number];
+      expect(user.email).toBe('ana.perez@example.com');
+      // bcrypt con coste 12 y nunca la contraseña en claro.
+      expect(user.passwordHash).toMatch(/^\$2b\$12\$/);
+      expect(user.passwordHash).not.toContain(REGISTRATION.password);
+
+      const workspaceRows = await context.db.select({ id: workspaces.id }).from(workspaces);
+      expect(workspaceRows).toHaveLength(1);
+
+      const membershipRows = await context.db
+        .select({
+          userId: workspaceMembers.userId,
+          workspaceId: workspaceMembers.workspaceId,
+          role: workspaceMembers.role,
+        })
+        .from(workspaceMembers);
+      expect(membershipRows).toHaveLength(1);
+      expect(membershipRows[0]).toMatchObject({
+        role: 'OWNER',
+        userId: user.id,
+        workspaceId: (workspaceRows[0] as { id: string }).id,
+      });
+
+      expect(await countSessions(context)).toBe(1);
+    });
+
+    it('rechaza un correo ya registrado sin crear registros nuevos', async () => {
+      await register(context).expect(201);
+
+      const response = await register(context, {
+        ...REGISTRATION,
+        email: 'ANA.PEREZ@example.COM',
+      }).expect(409);
+
+      expect(response.body).toMatchObject({
+        statusCode: 409,
+        error: 'EMAIL_TAKEN',
+        message: 'Ya existe una cuenta con este correo.',
+      });
+
+      const userRows = await context.db.select({ id: users.id }).from(users);
+      const workspaceRows = await context.db.select({ id: workspaces.id }).from(workspaces);
+      expect(userRows).toHaveLength(1);
+      expect(workspaceRows).toHaveLength(1);
+    });
+
+    it('rechaza datos inválidos y no crea usuarios', async () => {
+      const response = await register(context, {
+        email: 'no-es-un-correo',
+        password: 'corta',
+        displayName: 'A',
+      }).expect(400);
+
+      expect(response.body.error).toBe('VALIDATION_ERROR');
+      expect(Object.keys(response.body.fields)).toEqual(
+        expect.arrayContaining(['email', 'password', 'displayName']),
+      );
+
+      const userRows = await context.db.select({ id: users.id }).from(users);
+      expect(userRows).toHaveLength(0);
+    });
+
+    it('rechaza contraseñas de más de 72 bytes (truncamiento de bcrypt)', async () => {
+      const response = await register(context, {
+        ...REGISTRATION,
+        password: 'a'.repeat(73),
+      }).expect(400);
+
+      expect(response.body.fields.password).toBeDefined();
+      const userRows = await context.db.select({ id: users.id }).from(users);
+      expect(userRows).toHaveLength(0);
+    });
+
+    it('acepta una contraseña de exactamente 72 bytes', async () => {
+      await register(context, { ...REGISTRATION, password: 'a'.repeat(72) }).expect(201);
+    });
+  });
+
+  describe('POST /auth/login', () => {
+    it('autentica con credenciales válidas y emite una sesión nueva', async () => {
+      await register(context).expect(201);
+      const before = await countSessions(context);
+
+      const response = await login(context, 'ana.perez@example.com', REGISTRATION.password).expect(
+        200,
+      );
+
+      expect(response.body.user).toMatchObject({ email: 'ana.perez@example.com' });
+      expect(response.body).not.toHaveProperty('password');
+      sessionCookieOf(response);
+
+      expect(await countSessions(context)).toBe(before + 1);
+    });
+
+    it('normaliza el correo antes de buscar la cuenta', async () => {
+      await register(context).expect(201);
+
+      await login(context, '  ANA.PEREZ@example.com  ', REGISTRATION.password).expect(200);
+    });
+
+    it('rechaza una contraseña incorrecta sin abrir sesión', async () => {
+      await register(context).expect(201);
+      const before = await countSessions(context);
+
+      const response = await login(context, 'ana.perez@example.com', 'otra-clave-123').expect(401);
+
+      expect(response.body).toMatchObject({
+        statusCode: 401,
+        error: 'INVALID_CREDENTIALS',
+        message: 'Correo o contraseña incorrectos.',
+      });
+      expect(await countSessions(context)).toBe(before);
+    });
+
+    it('responde igual para un correo inexistente (sin enumeración de cuentas)', async () => {
+      await register(context).expect(201);
+
+      const unknownEmail = await login(context, 'nadie@example.com', REGISTRATION.password);
+      const wrongPassword = await login(context, 'ana.perez@example.com', 'otra-clave-123');
+
+      expect(unknownEmail.status).toBe(401);
+      expect(unknownEmail.body).toEqual(wrongPassword.body);
+    });
+  });
+
+  describe('GET /auth/me', () => {
+    it('devuelve el usuario de la sesión actual', async () => {
+      const registered = await register(context).expect(201);
+      const cookie = sessionCookieOf(registered);
+
+      const response = await request(server(context))
+        .get(`${API}/me`)
+        .set('Cookie', cookie)
+        .expect(200);
+
+      expect(response.body.user.email).toBe('ana.perez@example.com');
+      expect(response.body.workspace).toMatchObject({ role: 'OWNER' });
+    });
+
+    it('rechaza solicitudes sin cookie o con un token inválido', async () => {
+      await request(server(context)).get(`${API}/me`).expect(401);
+
+      const response = await request(server(context))
+        .get(`${API}/me`)
+        .set('Cookie', `${SESSION_COOKIE}=token-inexistente`)
+        .expect(401);
+
+      expect(response.body.error).toBe('UNAUTHENTICATED');
+    });
+  });
+
+  describe('POST /auth/logout', () => {
+    it('revoca la sesión y deja de autenticar', async () => {
+      const registered = await register(context).expect(201);
+      const cookie = sessionCookieOf(registered);
+
+      const response = await request(server(context))
+        .post(`${API}/logout`)
+        .set('Cookie', cookie)
+        .expect(204);
+
+      const cleared = sessionSetCookie(response);
+      expect(cleared).toContain('1970');
+
+      const sessionRows = await context.db.select({ revokedAt: sessions.revokedAt }).from(sessions);
+      expect(sessionRows).toHaveLength(1);
+      expect((sessionRows[0] as { revokedAt: Date | null }).revokedAt).not.toBeNull();
+
+      await request(server(context)).get(`${API}/me`).set('Cookie', cookie).expect(401);
+    });
+  });
+
+  describe('límite de intentos', () => {
+    it('bloquea el login tras superar el límite configurado', async () => {
+      const limited = await createTestApp({ config: { THROTTLE_AUTH_LIMIT: 3 } });
+
+      try {
+        await register(limited).expect(201);
+
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          await login(limited, 'ana.perez@example.com', 'clave-incorrecta').expect(401);
+        }
+
+        const blocked = await login(limited, 'ana.perez@example.com', 'clave-incorrecta').expect(
+          429,
+        );
+
+        expect(blocked.body).toMatchObject({
+          statusCode: 429,
+          error: 'TOO_MANY_REQUESTS',
+          message: 'Demasiadas solicitudes. Espera un momento antes de reintentar.',
+        });
+      } finally {
+        await limited.close();
+      }
+    });
+  });
+});
