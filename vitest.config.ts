@@ -23,6 +23,8 @@ export default defineConfig({
     globals: true,
     environment: 'node',
     include: ['tests/**/*.spec.ts'],
+    // Migra la base de test con la ruta soportada y verifica el esquema antes de nada.
+    globalSetup: ['tests/global-setup.ts'],
     setupFiles: ['tests/setup.ts'],
     // La suite comparte una única base de datos: los archivos no corren en paralelo.
     fileParallelism: false,

@@ -1,0 +1,70 @@
+import { execFileSync } from 'node:child_process';
+import { resolve } from 'node:path';
+import postgres from 'postgres';
+import { resolveMigrationUrl } from '../src/shared/infrastructure/database/connection-target';
+
+/**
+ * Columnas que la suite necesita. Si falta alguna, el esquema está desactualizado y las
+ * migraciones no se aplicaron: conviene saberlo aquí y no a mitad de un test.
+ */
+const REQUIRED_COLUMNS: ReadonlyArray<readonly [table: string, column: string]> = [
+  ['users', 'email'],
+  ['users', 'password_hash'],
+  ['sessions', 'revoked_reason'],
+  ['sessions', 'rotated_to_id'],
+  ['workspaces', 'base_currency'],
+  ['workspace_members', 'role'],
+];
+
+/**
+ * Prepara la base de test con la misma ruta de migración que producción
+ * (`drizzle-kit migrate`), no con el migrador programático, y verifica el resultado.
+ */
+export default async function globalSetup(): Promise<void> {
+  const env = { ...process.env, NODE_ENV: 'test' };
+  const url = resolveMigrationUrl(env);
+
+  if (!url) {
+    throw new Error(
+      'Define TEST_DATABASE_URL con la base de desarrollo y test antes de correr la suite.',
+    );
+  }
+
+  const cli = resolve('node_modules/.bin/drizzle-kit');
+
+  try {
+    execFileSync(cli, ['migrate'], {
+      env: { ...env, TEST_DATABASE_URL: url },
+      stdio: 'pipe',
+      encoding: 'utf8',
+    });
+  } catch (error) {
+    const stderr = (error as { stderr?: string }).stderr ?? '';
+    const detail = error instanceof Error ? error.message : String(error);
+
+    throw new Error(
+      `No se pudieron aplicar las migraciones de la suite con drizzle-kit migrate:\n${detail}\n${stderr}`,
+    );
+  }
+
+  const requireSsl = (process.env.DB_SSL ?? 'require') === 'require';
+  const client = postgres(url, { max: 1, ssl: requireSsl ? 'require' : false, prepare: false });
+
+  try {
+    for (const [table, column] of REQUIRED_COLUMNS) {
+      const rows = await client`
+        select 1
+        from information_schema.columns
+        where table_name = ${table} and column_name = ${column}
+      `;
+
+      if (rows.length === 0) {
+        throw new Error(
+          `Falta la columna ${table}.${column}: el esquema de la base de test está desactualizado.`,
+        );
+      }
+    }
+  } finally {
+    await client.end({ timeout: 5 });
+  }
+}

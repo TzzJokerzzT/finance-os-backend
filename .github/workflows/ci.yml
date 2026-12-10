@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Calidad y tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: finance_os
+          POSTGRES_PASSWORD: finance_os_dev
+          POSTGRES_DB: finance_os_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U finance_os -d finance_os_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+
+    env:
+      TEST_DATABASE_URL: postgres://finance_os:finance_os_dev@localhost:5432/finance_os_test
+      DB_SSL: disable
+      CI: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Preparar Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+
+      - name: Formato y lint
+        run: bun run lint
+
+      - name: Tipos
+        run: bun run typecheck
+
+      - name: Migraciones
+        run: bun run db:migrate
+
+      - name: Tests
+        run: bun run test
+
+      - name: Build
+        run: bun run build
