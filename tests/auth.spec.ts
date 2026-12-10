@@ -169,6 +169,27 @@ describe('Autenticación', () => {
     it('acepta una contraseña de exactamente 72 bytes', async () => {
       await register(context, { ...REGISTRATION, password: 'a'.repeat(72) }).expect(201);
     });
+
+    it('cuenta bytes y no caracteres en el límite de 72', async () => {
+      // 36 veces 'á' son 72 bytes exactos: bcrypt la conserva completa.
+      await register(context, {
+        ...REGISTRATION,
+        email: 'bytes.ok@example.com',
+        password: 'á'.repeat(36),
+      }).expect(201);
+
+      // 40 veces 'á' son 80 bytes con solo 40 caracteres: un conteo por
+      // caracteres la aceptaría y bcrypt la truncaría en silencio.
+      const response = await register(context, {
+        ...REGISTRATION,
+        email: 'bytes.fail@example.com',
+        password: 'á'.repeat(40),
+      }).expect(400);
+
+      expect(response.body.fields.password).toEqual([
+        'La contraseña no puede superar los 72 bytes.',
+      ]);
+    });
   });
 
   describe('POST /auth/login', () => {

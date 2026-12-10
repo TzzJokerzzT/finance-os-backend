@@ -263,7 +263,7 @@ src/
     ├── current-user.decorator.ts
     └── request-with-user.ts
 tests/
-├── auth.spec.ts                13 tests de integración
+├── auth.spec.ts                14 tests de integración
 ├── helpers/test-app.ts         Arranque de la app contra la base de test
 └── setup.ts                    Entorno de la suite
 ```
@@ -286,7 +286,7 @@ financieras del producto (§7 de la especificación) todavía no se han creado.
 bun run test
 ```
 
-13 tests de integración en `tests/auth.spec.ts`, ejecutados contra PostgreSQL real, no
+14 tests de integración en `tests/auth.spec.ts`, ejecutados contra PostgreSQL real, no
 contra mocks:
 
 - Registro: crea usuario, workspace y membresía `OWNER`; hash bcrypt de coste 12; emite
@@ -295,6 +295,8 @@ contra mocks:
   nuevos.
 - Registro: datos inválidos responden `400` con `fields` y no crean usuarios.
 - Contraseñas: se rechazan más de 72 bytes y se acepta exactamente 72.
+- Contraseñas multibyte: el límite cuenta bytes UTF-8, no caracteres; 40 caracteres
+  acentuados (80 bytes) se rechazan y 36 (72 bytes) se aceptan.
 - Login: credenciales válidas abren una sesión nueva; el correo se normaliza.
 - Login: contraseña incorrecta y correo inexistente devuelven la misma respuesta `401`.
 - `me`: devuelve la identidad con cookie válida; rechaza sin cookie y con token inventado.
