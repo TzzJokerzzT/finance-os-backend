@@ -149,6 +149,35 @@ por HTTPS (Vercel lo hace).
 | `bcrypt` | Es un módulo nativo. El binario precompilado para linux-x64 se carga en el primer despliegue; si un día falla, el reemplazo es `@node-rs/bcrypt` sin tocar el código de negocio. |
 | Duración | Hobby permite 300 s por invocación; el registro y el login están muy por debajo. |
 
+## Base de datos por entorno
+
+Hay una base de producción y otra de desarrollo y test. La aplicación decide cuál usar
+**por `NODE_ENV`**, con una única fuente de verdad
+(`src/shared/infrastructure/database/connection-target.ts`) que comparten la app y las
+migraciones, para que no puedan apuntar a bases distintas.
+
+| `NODE_ENV` | Conexión de la aplicación | Conexión para migrar |
+| --- | --- | --- |
+| `production` | `DATABASE_URL` | `DIRECT_DATABASE_URL` → `DATABASE_URL` |
+| `development` | `TEST_DATABASE_URL` | `TEST_DIRECT_DATABASE_URL` → `TEST_DATABASE_URL` |
+| `test` | `TEST_DATABASE_URL` | `TEST_DIRECT_DATABASE_URL` → `TEST_DATABASE_URL` |
+
+La regla es deliberadamente asimétrica:
+
+- Fuera de producción la aplicación **ignora** `DATABASE_URL` aunque exista, así que un
+  `bun run dev` no puede escribir en la base de producción ni por descuido.
+- Sin `NODE_ENV`, se asume desarrollo: nunca se elige producción por omisión.
+- En producción el arranque falla si falta `DATABASE_URL`; fuera de producción falla si
+  falta `TEST_DATABASE_URL`. Un despliegue mal configurado no arranca en vez de apuntar a la
+  base equivocada.
+
+Migrar sigue la misma regla, así que el entorno se declara explícitamente:
+
+```bash
+bun run db:migrate                          # desarrollo y test
+NODE_ENV=production bun run db:migrate       # producción
+```
+
 ## Variables de entorno
 
 Se validan al arrancar con valibot (`src/shared/infrastructure/config/env.ts`): si falta una
@@ -159,11 +188,12 @@ inicia y muestra todos los errores juntos, nombrando la variable.
 | --- | --- | --- | --- |
 | `NODE_ENV` | no | `development` | `development`, `test` o `production`. En producción la cookie se marca `Secure`. |
 | `PORT` | no | `4000` | Puerto HTTP. En Vercel lo inyecta la plataforma. |
-| `DATABASE_URL` | sí | — | Cadena *pooled* de Supabase (puerto 6543). |
-| `DIRECT_DATABASE_URL` | recomendada | usa `DATABASE_URL` | Cadena directa solo para migraciones (puerto 5432). |
+| `DATABASE_URL` | en producción | — | Cadena *pooled* de la base de **producción**. Solo se usa con `NODE_ENV=production`. |
+| `DIRECT_DATABASE_URL` | en producción | usa `DATABASE_URL` | Conexión directa de producción, solo para migraciones (puerto 5432). |
+| `TEST_DATABASE_URL` | fuera de producción | — | Cadena *pooled* de la base de **desarrollo y test**. Es la que usa la aplicación con `NODE_ENV=development` o `test`. |
+| `TEST_DIRECT_DATABASE_URL` | recomendada en desarrollo | usa `TEST_DATABASE_URL` | Conexión directa de desarrollo y test, solo para migraciones. |
 | `DB_SSL` | no | `require` | `require` para Supabase; `disable` solo si usas un PostgreSQL local sin TLS. |
 | `DB_POOL_MAX` | no | `1` | Conexiones por instancia (1–20). |
-| `TEST_DATABASE_URL` | solo tests | — | Base que usa la suite; `tests/setup.ts` la exige. Nunca apuntes a producción. |
 | `CORS_ORIGIN` | no | `http://localhost:3000` | Origen exacto del frontend, con credenciales. |
 | `SESSION_COOKIE_NAME` | no | `fos_session` | Nombre de la cookie de sesión. |
 | `SESSION_TTL_DAYS` | no | `30` | Vida de la sesión, en días (1–365). |

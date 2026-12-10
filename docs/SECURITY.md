@@ -121,7 +121,19 @@ silencio.
 - Pendiente: gestión de secretos por entorno (nada de `.env` en servidores) y comprobación de
   despliegue sobre HTTPS obligatorio.
 
-### 9.1 Despliegue serverless (Vercel + Supabase)
+### 9.1 Separación de bases por entorno
+
+Producción y desarrollo no comparten base de datos, y la elección no depende de una variable
+que alguien pueda olvidar: se resuelve por `NODE_ENV` en un único módulo usado por la
+aplicación y por las migraciones.
+
+- Fuera de producción la aplicación ignora `DATABASE_URL`, así que un desarrollador con las
+  credenciales de producción en el entorno no puede escribir en ella ejecutando `bun run dev`.
+- En producción el arranque falla si falta `DATABASE_URL`; fuera de producción falla si falta
+  `TEST_DATABASE_URL`. El fallo es preferible a apuntar en silencio a la base equivocada.
+- Migrar producción exige declararlo: `NODE_ENV=production bun run db:migrate`.
+
+### 9.2 Despliegue serverless (Vercel + Supabase)
 
 - **Cadena de conexión**: la aplicación usa la cadena *pooled* (Supavisor, puerto 6543) y
   `DB_POOL_MAX=1`. Sin pooler, cada instancia de función abre su propio pool y agota
