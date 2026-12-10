@@ -26,6 +26,31 @@ describe('Resolución de la conexión a base de datos', () => {
     ).toBe(DEV);
   });
 
+  it('fuera de producción basta con la conexión directa', () => {
+    expect(
+      resolveDatabaseUrl({ NODE_ENV: 'development', TEST_DIRECT_DATABASE_URL: DEV_DIRECT }),
+    ).toBe(DEV_DIRECT);
+    expect(resolveDatabaseUrl({ NODE_ENV: 'test', TEST_DIRECT_DATABASE_URL: DEV_DIRECT })).toBe(
+      DEV_DIRECT,
+    );
+  });
+
+  it('si existen las dos fuera de producción, gana la del pooler', () => {
+    expect(
+      resolveDatabaseUrl({
+        NODE_ENV: 'development',
+        TEST_DATABASE_URL: DEV,
+        TEST_DIRECT_DATABASE_URL: DEV_DIRECT,
+      }),
+    ).toBe(DEV);
+  });
+
+  it('en producción no hay respaldo: sin DATABASE_URL no hay conexión', () => {
+    expect(
+      resolveDatabaseUrl({ NODE_ENV: 'production', DIRECT_DATABASE_URL: PROD_DIRECT }),
+    ).toBeUndefined();
+  });
+
   it('sin NODE_ENV se comporta como desarrollo: nunca producción por omisión', () => {
     expect(isProduction(undefined)).toBe(false);
     expect(resolveDatabaseUrl({ DATABASE_URL: PROD, TEST_DATABASE_URL: DEV })).toBe(DEV);

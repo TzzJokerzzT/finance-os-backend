@@ -4,10 +4,11 @@
  */
 process.env.NODE_ENV = 'test';
 
-if (!process.env.TEST_DATABASE_URL) {
+if (!process.env.TEST_DATABASE_URL && !process.env.TEST_DIRECT_DATABASE_URL) {
   throw new Error(
-    'Define TEST_DATABASE_URL con la base de datos de desarrollo y test (una rama de Supabase ' +
-      'o el PostgreSQL que levanta CI). La suite corre contra PostgreSQL real, nunca contra mocks.',
+    'Define TEST_DATABASE_URL (o TEST_DIRECT_DATABASE_URL) con la base de datos de desarrollo ' +
+      'y test: una rama de Supabase o el PostgreSQL que levanta CI. La suite corre contra ' +
+      'PostgreSQL real, nunca contra mocks.',
   );
 }
 

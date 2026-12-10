@@ -38,9 +38,13 @@ describe('Validación del entorno', () => {
     expect(env.DATABASE_URL).toBe(PRODUCTION_URL);
   });
 
-  it('fuera de producción exige la base de desarrollo y test', () => {
+  it('fuera de producción exige alguna base: la pooled o la directa', () => {
     expect(() => validateEnv({ NODE_ENV: 'development' })).toThrow(/TEST_DATABASE_URL/);
     expect(() => validateEnv({ NODE_ENV: 'test' })).toThrow(/TEST_DATABASE_URL/);
+    // Con solo la directa alcanza: en desarrollo no hay presión de conexiones.
+    expect(
+      validateEnv({ NODE_ENV: 'development', TEST_DIRECT_DATABASE_URL: DEVELOPMENT_URL }),
+    ).toMatchObject({ TEST_DIRECT_DATABASE_URL: DEVELOPMENT_URL });
   });
 
   it('acepta desarrollo con DATABASE_URL presente: la de producción no se usa', () => {

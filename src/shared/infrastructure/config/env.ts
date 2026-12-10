@@ -114,11 +114,11 @@ export function validateEnv(raw: Record<string, unknown>): Env {
         `Configuración de entorno inválida:\n  - Faltan variables obligatorias en producción: ${missing.join(', ')}.`,
       );
     }
-  } else if (!env.TEST_DATABASE_URL) {
+  } else if (!env.TEST_DATABASE_URL && !env.TEST_DIRECT_DATABASE_URL) {
     // Sin esto, un entorno de desarrollo arrancaría sin base propia; y si además tuviera
     // DATABASE_URL, acabaría apuntando a producción.
     throw new Error(
-      `Configuración de entorno inválida:\n  - TEST_DATABASE_URL es obligatoria fuera de producción (NODE_ENV=${env.NODE_ENV}): la aplicación no debe usar la base de producción.`,
+      `Configuración de entorno inválida:\n  - Falta la base de datos fuera de producción (NODE_ENV=${env.NODE_ENV}): define TEST_DATABASE_URL o TEST_DIRECT_DATABASE_URL. La aplicación no debe usar la base de producción.`,
     );
   }
 

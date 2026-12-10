@@ -230,24 +230,100 @@ migraciones, para que no puedan apuntar a bases distintas.
 | `NODE_ENV` | Conexión de la aplicación | Conexión para migrar |
 | --- | --- | --- |
 | `production` | `DATABASE_URL` | `DIRECT_DATABASE_URL` → `DATABASE_URL` |
-| `development` | `TEST_DATABASE_URL` | `TEST_DIRECT_DATABASE_URL` → `TEST_DATABASE_URL` |
-| `test` | `TEST_DATABASE_URL` | `TEST_DIRECT_DATABASE_URL` → `TEST_DATABASE_URL` |
+| `development` | `TEST_DATABASE_URL` → `TEST_DIRECT_DATABASE_URL` | `TEST_DIRECT_DATABASE_URL` → `TEST_DATABASE_URL` |
+| `test` | `TEST_DATABASE_URL` → `TEST_DIRECT_DATABASE_URL` | `TEST_DIRECT_DATABASE_URL` → `TEST_DATABASE_URL` |
+
+Fuera de producción no hay presión de conexiones, así que **basta una sola cadena**: si no
+defines `TEST_DATABASE_URL`, la aplicación usa `TEST_DIRECT_DATABASE_URL` para todo. En
+producción no hay respaldo: sin `DATABASE_URL` no arranca.
 
 La regla es deliberadamente asimétrica:
 
 - Fuera de producción la aplicación **ignora** `DATABASE_URL` aunque exista, así que un
   `bun run dev` no puede escribir en la base de producción ni por descuido.
 - Sin `NODE_ENV`, se asume desarrollo: nunca se elige producción por omisión.
-- En producción el arranque falla si falta `DATABASE_URL`; fuera de producción falla si
-  falta `TEST_DATABASE_URL`. Un despliegue mal configurado no arranca en vez de apuntar a la
-  base equivocada.
+- En producción el arranque falla si falta `DATABASE_URL`; fuera de producción falla si no
+  hay ninguna cadena de desarrollo y test. Un despliegue mal configurado no arranca en vez de
+  apuntar a la base equivocada.
 
 Migrar sigue la misma regla, así que el entorno se declara explícitamente:
 
 ```bash
-bun run db:migrate                          # desarrollo y test
-NODE_ENV=production bun run db:migrate       # producción
+bun run db:migrate                           # desarrollo y test
+NODE_ENV=production bun run db:migrate        # producción
 ```
+
+## Cómo cambiar de ambiente
+
+No se cambia código ni se comentan líneas: `NODE_ENV` elige la configuración y el arranque
+valida que la base de ese entorno exista. Lo que cambias son las variables.
+
+### Quién define `NODE_ENV`
+
+| Dónde | `NODE_ENV` | Quién lo pone |
+| --- | --- | --- |
+| `bun run dev` | `development` | La plantilla de entorno, o el valor por defecto |
+| `vercel dev` | `development` | La CLI de Vercel |
+| `bun run test` | `test` | `tests/setup.ts`, automáticamente |
+| Vercel Production y Preview | `production` | La plataforma |
+| `NODE_ENV=production bun run db:migrate` | `production` | Tú, al migrar |
+
+### Qué cambia con cada valor
+
+| | `development` / `test` | `production` |
+| --- | --- | --- |
+| Base de datos | La de desarrollo y test | La de producción |
+| Cookie de sesión | Sin `Secure` (funciona sobre `http://localhost`) | Con `Secure` (exige HTTPS) |
+| Upstash Redis | Opcional: si falta, el contador vive en memoria | Obligatorio: sin él el arranque falla |
+
+### Los cuatro escenarios
+
+**1. Trabajar en local.** Una sola cadena basta:
+
+```bash
+# .env
+NODE_ENV=development
+TEST_DIRECT_DATABASE_URL=postgresql://.../postgres
+DB_SSL=require            # disable si es un PostgreSQL local
+```
+
+```bash
+bun run dev               # arranca contra la base de desarrollo
+```
+
+**2. Correr los tests.** No configuras nada más: el runner pone `NODE_ENV=test` y la suite
+migra la base de test por su cuenta.
+
+```bash
+bun run test
+```
+
+**3. Migrar.** El entorno se declara:
+
+```bash
+bun run db:migrate                            # base de desarrollo
+NODE_ENV=production bun run db:migrate         # base de producción
+```
+
+**4. Comprobar producción en local.** Necesitas la base de producción y Upstash, y la cookie
+pasa a `Secure`, así que sobre `http://` el navegador la descarta: usa `curl` o sirve HTTPS.
+
+```bash
+NODE_ENV=production DATABASE_URL="postgresql://.../postgres"   UPSTASH_REDIS_REST_URL="https://...upstash.io" UPSTASH_REDIS_REST_TOKEN="..."   bun run start:prod
+```
+
+### En Vercel
+
+Cada ámbito tiene sus propias variables y se configuran una vez en el panel:
+
+| Ámbito | `NODE_ENV` real | Variables |
+| --- | --- | --- |
+| Production | `production` | `DATABASE_URL` y `DIRECT_DATABASE_URL` de producción |
+| Preview | `production` | Las de **desarrollo**: una vista previa no debe escribir en producción |
+| Development | `development` | `TEST_DATABASE_URL` o `TEST_DIRECT_DATABASE_URL` |
+
+Nada de esto se versiona: las credenciales viven en `.env` en local, en el panel de Vercel
+para los despliegues y en GitHub Actions para migrar producción.
 
 ## Variables de entorno
 
@@ -261,8 +337,8 @@ inicia y muestra todos los errores juntos, nombrando la variable.
 | `PORT` | no | `4000` | Puerto HTTP. En Vercel lo inyecta la plataforma. |
 | `DATABASE_URL` | en producción | — | Cadena *pooled* de la base de **producción**. Solo se usa con `NODE_ENV=production`. |
 | `DIRECT_DATABASE_URL` | en producción | usa `DATABASE_URL` | Conexión directa de producción, solo para migraciones (puerto 5432). |
-| `TEST_DATABASE_URL` | fuera de producción | — | Cadena *pooled* de la base de **desarrollo y test**. Es la que usa la aplicación con `NODE_ENV=development` o `test`. |
-| `TEST_DIRECT_DATABASE_URL` | recomendada en desarrollo | usa `TEST_DATABASE_URL` | Conexión directa de desarrollo y test, solo para migraciones. |
+| `TEST_DATABASE_URL` | una de las dos fuera de producción | — | Cadena *pooled* de la base de **desarrollo y test**. |
+| `TEST_DIRECT_DATABASE_URL` | una de las dos fuera de producción | — | Conexión directa de desarrollo y test. También sirve como conexión de la aplicación si no defines `TEST_DATABASE_URL`. |
 | `DB_SSL` | no | `require` | `require` para Supabase; `disable` solo si usas un PostgreSQL local sin TLS. |
 | `DB_POOL_MAX` | no | `1` | Conexiones por instancia (1–20). |
 | `CORS_ORIGIN` | no | `http://localhost:3000` | Origen exacto del frontend, con credenciales. |

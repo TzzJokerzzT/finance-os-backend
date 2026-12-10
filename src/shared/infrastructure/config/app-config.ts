@@ -27,6 +27,7 @@ export class AppConfig {
       NODE_ENV: this.nodeEnv,
       DATABASE_URL: this.config.get('DATABASE_URL', { infer: true }),
       TEST_DATABASE_URL: this.config.get('TEST_DATABASE_URL', { infer: true }),
+      TEST_DIRECT_DATABASE_URL: this.config.get('TEST_DIRECT_DATABASE_URL', { infer: true }),
     });
 
     // `validateEnv` ya lo garantiza; esto impide construir la app con una conexión vacía.

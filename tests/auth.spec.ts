@@ -69,7 +69,8 @@ describe('Autenticación', () => {
   });
 
   afterAll(async () => {
-    await context.close();
+    // Si beforeAll falla, `context` no existe: no se enmascara el error real con un segundo.
+    await (context as TestApp | undefined)?.close();
   });
 
   describe('POST /auth/register', () => {

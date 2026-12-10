@@ -17,9 +17,17 @@ export function isProduction(nodeEnv: string | undefined): boolean {
   return nodeEnv === 'production';
 }
 
-/** Conexión de la aplicación, normalmente la del pooler. */
+/**
+ * Conexión de la aplicación. En producción es la del pooler; fuera de producción basta una
+ * sola cadena, porque no hay presión de conexiones: si no hay `TEST_DATABASE_URL` se usa la
+ * directa.
+ */
 export function resolveDatabaseUrl(env: DatabaseTargetEnv): string | undefined {
-  return isProduction(env.NODE_ENV) ? env.DATABASE_URL : env.TEST_DATABASE_URL;
+  if (isProduction(env.NODE_ENV)) {
+    return env.DATABASE_URL;
+  }
+
+  return env.TEST_DATABASE_URL ?? env.TEST_DIRECT_DATABASE_URL;
 }
 
 /**
