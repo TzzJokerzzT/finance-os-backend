@@ -25,7 +25,15 @@ export class DatabaseLifecycle implements OnApplicationShutdown {
       provide: PG_CLIENT,
       inject: [AppConfig],
       useFactory: (config: AppConfig): postgres.Sql =>
-        postgres(config.databaseUrl, { max: config.nodeEnv === 'test' ? 4 : 10 }),
+        postgres(config.databaseUrl, {
+          // En Vercel cada instancia abre su propio pool: hay que mantenerlo mínimo
+          // porque la cadena pooled del proveedor ya multiplexa las conexiones.
+          max: config.dbPoolMax,
+          ssl: config.dbSsl === 'require' ? 'require' : false,
+          // Los poolers en modo transacción (Supavisor, PgBouncer) rechazan
+          // prepared statements, y postgres.js los usa por defecto.
+          prepare: false,
+        }),
     },
     {
       provide: DRIZZLE,

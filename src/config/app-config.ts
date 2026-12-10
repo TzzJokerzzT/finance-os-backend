@@ -23,6 +23,27 @@ export class AppConfig {
     return this.config.get('DATABASE_URL', { infer: true });
   }
 
+  /** Conexión directa para migraciones; si no se define, se usa `DATABASE_URL`. */
+  get directDatabaseUrl(): string {
+    return this.config.get('DIRECT_DATABASE_URL', { infer: true }) ?? this.databaseUrl;
+  }
+
+  get dbSsl(): 'require' | 'disable' {
+    return this.config.get('DB_SSL', { infer: true });
+  }
+
+  get dbPoolMax(): number {
+    return this.config.get('DB_POOL_MAX', { infer: true });
+  }
+
+  /** `null` cuando Upstash no está configurado (solo válido fuera de producción). */
+  get redis(): { url: string; token: string } | null {
+    const url = this.config.get('UPSTASH_REDIS_REST_URL', { infer: true });
+    const token = this.config.get('UPSTASH_REDIS_REST_TOKEN', { infer: true });
+
+    return url && token ? { url, token } : null;
+  }
+
   get corsOrigin(): string {
     return this.config.get('CORS_ORIGIN', { infer: true });
   }

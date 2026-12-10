@@ -1,4 +1,5 @@
 import * as v from 'valibot';
+import { issuePath } from '../common/valibot/issues';
 
 /**
  * Lee un entero desde una variable de entorno en formato texto.
@@ -7,48 +8,71 @@ import * as v from 'valibot';
  * El valor por defecto se declara como texto porque valibot valida el default a
  * través del mismo esquema: un número aquí fallaría `v.string()`.
  */
-function intFromEnv(fallback: number, options: { min: number; max: number; label: string }) {
+function intFromEnv(fallback: number, options: { min: number; max: number }) {
   return v.optional(
     v.pipe(
-      v.string(`${options.label} debe ser texto.`),
+      v.string('Debe ser texto.'),
       v.transform((value) => Number(value)),
-      v.check((value) => Number.isInteger(value), `${options.label} debe ser un número entero.`),
+      v.check((value) => Number.isInteger(value), 'Debe ser un número entero.'),
       v.check(
         (value) => value >= options.min && value <= options.max,
-        `${options.label} debe estar entre ${options.min} y ${options.max}.`,
+        `Debe estar entre ${options.min} y ${options.max}.`,
       ),
     ),
     String(fallback),
   );
 }
 
+const postgresUrl = v.pipe(
+  v.string('Debe ser texto.'),
+  v.check(
+    (value) => value === '' || value.startsWith('postgres'),
+    'Debe empezar por postgres:// o postgresql://.',
+  ),
+);
+
 export const envSchema = v.object({
   NODE_ENV: v.optional(v.picklist(['development', 'test', 'production']), 'development'),
-  PORT: intFromEnv(4000, { min: 1, max: 65535, label: 'PORT' }),
+  PORT: intFromEnv(4000, { min: 1, max: 65535 }),
   DATABASE_URL: v.pipe(
-    v.string('DATABASE_URL es obligatoria.'),
-    v.startsWith('postgres', 'DATABASE_URL debe ser una cadena de conexión PostgreSQL.'),
+    v.string('Es obligatoria.'),
+    v.check(
+      (value) => value.startsWith('postgres'),
+      'Debe empezar por postgres:// o postgresql://.',
+    ),
   ),
+  /** Conexión directa (sin pooler) para migraciones. En Supabase es el host :5432. */
+  DIRECT_DATABASE_URL: v.optional(postgresUrl),
+  DB_SSL: v.optional(v.picklist(['require', 'disable']), 'require'),
+  /** En serverless cada instancia debe abrir muy pocas conexiones. */
+  DB_POOL_MAX: intFromEnv(1, { min: 1, max: 20 }),
   CORS_ORIGIN: v.optional(
-    v.pipe(v.string(), v.url('CORS_ORIGIN debe ser una URL válida.')),
+    v.pipe(v.string(), v.url('Debe ser una URL válida.')),
     'http://localhost:3000',
   ),
   SESSION_COOKIE_NAME: v.optional(
     v.pipe(
       v.string(),
-      v.regex(
-        /^[A-Za-z0-9_-]+$/,
-        'SESSION_COOKIE_NAME solo admite letras, números, guion y guion bajo.',
-      ),
+      v.regex(/^[A-Za-z0-9_-]+$/, 'Solo admite letras, números, guion y guion bajo.'),
     ),
     'fos_session',
   ),
-  SESSION_TTL_DAYS: intFromEnv(30, { min: 1, max: 365, label: 'SESSION_TTL_DAYS' }),
-  BCRYPT_COST: intFromEnv(12, { min: 10, max: 15, label: 'BCRYPT_COST' }),
-  THROTTLE_TTL_SECONDS: intFromEnv(60, { min: 1, max: 3600, label: 'THROTTLE_TTL_SECONDS' }),
-  THROTTLE_GLOBAL_LIMIT: intFromEnv(100, { min: 1, max: 100000, label: 'THROTTLE_GLOBAL_LIMIT' }),
-  THROTTLE_AUTH_LIMIT: intFromEnv(10, { min: 1, max: 100000, label: 'THROTTLE_AUTH_LIMIT' }),
-  THROTTLE_REGISTER_LIMIT: intFromEnv(5, { min: 1, max: 100000, label: 'THROTTLE_REGISTER_LIMIT' }),
+  SESSION_TTL_DAYS: intFromEnv(30, { min: 1, max: 365 }),
+  BCRYPT_COST: intFromEnv(12, { min: 10, max: 15 }),
+  THROTTLE_TTL_SECONDS: intFromEnv(60, { min: 1, max: 3600 }),
+  THROTTLE_GLOBAL_LIMIT: intFromEnv(100, { min: 1, max: 100000 }),
+  THROTTLE_AUTH_LIMIT: intFromEnv(10, { min: 1, max: 100000 }),
+  THROTTLE_REGISTER_LIMIT: intFromEnv(5, { min: 1, max: 100000 }),
+  /** Upstash Redis (API REST). Obligatorio en producción: ver `validateEnv`. */
+  UPSTASH_REDIS_REST_URL: v.optional(
+    v.pipe(
+      v.string('Debe ser texto.'),
+      v.check((value) => value.startsWith('https://'), 'Debe empezar por https://.'),
+    ),
+  ),
+  UPSTASH_REDIS_REST_TOKEN: v.optional(
+    v.pipe(v.string('Debe ser texto.'), v.minLength(1, 'No puede estar vacío.')),
+  ),
 });
 
 export type Env = v.InferOutput<typeof envSchema>;
@@ -57,9 +81,28 @@ export function validateEnv(raw: Record<string, unknown>): Env {
   const result = v.safeParse(envSchema, raw);
 
   if (!result.success) {
-    const details = result.issues.map((issue) => `  - ${issue.message}`).join('\n');
+    // El nombre de la variable importa: este error se lee en un log de cold start.
+    const details = result.issues
+      .map((issue) => `  - ${issuePath(issue)}: ${issue.message}`)
+      .join('\n');
     throw new Error(`Configuración de entorno inválida:\n${details}`);
   }
 
-  return result.output;
+  const env = result.output;
+
+  // En producción el rate limiting debe ser compartido entre instancias: sin Redis
+  // los límites de /auth se contarían por instancia y los cold starts los reinician.
+  if (env.NODE_ENV === 'production') {
+    const missing = (['UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN'] as const).filter(
+      (key) => !env[key],
+    );
+
+    if (missing.length > 0) {
+      throw new Error(
+        `Configuración de entorno inválida:\n  - Faltan variables obligatorias en producción: ${missing.join(', ')}.`,
+      );
+    }
+  }
+
+  return env;
 }

@@ -5,6 +5,7 @@ import {
   RATE_LIMIT_PROFILE_KEY,
   type RateLimitProfileName,
 } from './common/http/rate-limit-profile.decorator';
+import { throttlerStorageProvider } from './common/throttling/throttler-storage.provider';
 import { AppConfig } from './config/app-config';
 import { AppConfigModule } from './config/config.module';
 import { DatabaseModule } from './database/database.module';
@@ -50,6 +51,11 @@ function profileOf(context: ExecutionContext): RateLimitProfileName | undefined 
     }),
     AuthModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [
+    // El guard se instancia aquí, así que este provider gana al almacenamiento en
+    // memoria que trae ThrottlerModule: es el que usa el guard en cada petición.
+    throttlerStorageProvider,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 export class AppModule {}

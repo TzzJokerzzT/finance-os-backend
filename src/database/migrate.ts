@@ -5,14 +5,21 @@ import postgres from 'postgres';
 
 const MIGRATIONS_FOLDER = 'src/database/migrations';
 
+/**
+ * Las migraciones necesitan una conexión directa, no la pooled: el pooler en modo
+ * transacción no mantiene la sesión que exige el control de versiones de Drizzle.
+ */
 async function main(): Promise<void> {
-  const url = process.env.DATABASE_URL;
+  const url = process.env.DIRECT_DATABASE_URL ?? process.env.DATABASE_URL;
 
   if (!url) {
-    throw new Error('DATABASE_URL es obligatoria para aplicar migraciones.');
+    throw new Error(
+      'Define DIRECT_DATABASE_URL (recomendado) o DATABASE_URL para aplicar migraciones.',
+    );
   }
 
-  const client = postgres(url, { max: 1 });
+  const requireSsl = (process.env.DB_SSL ?? 'require') === 'require';
+  const client = postgres(url, { max: 1, ssl: requireSsl ? 'require' : false, prepare: false });
 
   try {
     await migrate(drizzle(client), { migrationsFolder: MIGRATIONS_FOLDER });
