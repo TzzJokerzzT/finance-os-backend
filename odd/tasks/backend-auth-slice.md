@@ -60,3 +60,11 @@ L8 (agente, evidencia de verificación): suite 13/13 verde, `tsc --noEmit` sin e
 L9 (agente, incidente resuelto): Docker no es accesible para el usuario (sin grupo `docker`); se usó Podman rootless con la misma configuración. El build compilado falló al arrancar porque Biome convirtió a `import type` las clases inyectadas y `tsc` emitía `Function` como metadata; se corrigió con tokens `@Inject(...)` explícitos en las cinco clases con dependencias.
 
 L10 (agente, límite del harness): los subagentes `gentle-ai-worker` y `gentle-ai-verify` no admiten trabajo en este repositorio durante la sesión («Session Git identity changed»), porque el directorio pasó a ser un repositorio Git después de iniciar la sesión. La documentación y la verificación se hicieron en línea; la revisión nativa del proveedor queda como vista externa independiente.
+
+L11 (agente, auditoría adversarial en línea): dos cuentas con cookies propias solo ven su propia identidad; la tabla `sessions` no contiene el token literal (solo SHA-256 de 64 hex); una sesión con `expires_at` en el pasado deja de autenticar; el intento de inyección SQL en el correo responde 401 sin error 500; el límite de registro devuelve 429; ninguna respuesta de error incluye hash, stack ni SQL. Un séptimo intento de registro desde la misma IP fue bloqueado como se esperaba.
+
+L12 (agente, corrección de una falsa alarma): la auditoría marcó como fallo una contraseña de 30 caracteres acentuados, pero son 60 bytes UTF-8, no 120: el esquema ya la aceptaba correctamente. Se verificó que `v.maxBytes` cuenta bytes y no caracteres (40 acentuados = 80 bytes se rechazan) y se fijó ese caso en la suite como T-suite adicional; el total pasa a 14 tests.
+
+L13 (agente, revisión externa no disponible): `gentle_review_run` también falló con «Session Git authority or lifecycle changed», por la misma causa que los subagentes: el directorio pasó a ser un repositorio Git durante la sesión. La evaluación del candidato quedó registrada con `nativeReviewOutcome: unavailable`. Para tener la vista externa hace falta abrir una sesión nueva en este repositorio.
+
+Estado final: 14/14 tests, `tsc --noEmit` limpio, `biome check` limpio, `nest build` correcto, ciclo HTTP real verificado y árbol limpio en la rama `feat/auth-slice` con commits `3da304f`, `b66dc86` y `7b13c16`.
