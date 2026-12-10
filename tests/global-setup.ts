@@ -30,6 +30,10 @@ export default async function globalSetup(): Promise<void> {
     );
   }
 
+  // Sin credenciales: sirve para saber contra qué base corre la suite cuando algo falla.
+  const target = new URL(url);
+  console.log(`[tests] base de datos: ${target.host}${target.pathname}`);
+
   const cli = resolve('node_modules/.bin/drizzle-kit');
 
   try {

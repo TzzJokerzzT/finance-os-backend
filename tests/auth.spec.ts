@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -350,9 +351,11 @@ describe('Autenticación', () => {
           .expect(200);
         const freshCookie = sessionCookieOf(loggedIn);
 
-        // La gracia es 0, así que basta con que el reloj avance algo entre las dos
-        // peticiones para que el reuso deje de ser ambiguo.
-        await new Promise((resolve) => setTimeout(resolve, 25));
+        // Se envejece la rotación en la base en lugar de esperar: así la detección de
+        // reuso no depende del reloj de pared ni de lo que tarden dos peticiones HTTP.
+        await strict.db.execute(
+          sql`update sessions set rotated_at = rotated_at - interval '10 seconds' where revoked_reason = 'rotated'`,
+        );
 
         const reused = await request(server(strict))
           .get(`${API}/me`)
