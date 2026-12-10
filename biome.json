@@ -12,7 +12,7 @@
       "!!node_modules",
       "!!dist",
       "!!coverage",
-      "!!src/database/migrations"
+      "!!src/shared/infrastructure/database/migrations"
     ]
   },
   "formatter": {
