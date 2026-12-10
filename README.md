@@ -138,6 +138,77 @@ vercel deploy --prod
 `Secure` automáticamente cuando `NODE_ENV=production`, así que el dominio tiene que servirse
 por HTTPS (Vercel lo hace).
 
+## Integración y despliegue continuos
+
+```text
+pull request ──> CI (lint, tipos, migraciones, tests, build) ──> vista previa en Vercel
+push a main  ──> CD: migrar producción ──> desplegar a producción
+```
+
+Todo vive en `.github/workflows/`: `ci.yml` y `cd.yml`. Los workflows asumen que la rama de
+producción se llama `main`; si tu rama principal es otra, cámbiala en el disparador `push`.
+
+### CI
+
+Se ejecuta en cada `pull_request` y en cada push a `main`:
+
+| Paso | Comando |
+| --- | --- |
+| Instalación reproducible | `bun install --frozen-lockfile` |
+| Formato y lint | `bun run lint` |
+| Tipos | `bun run typecheck` |
+| Migraciones | `bun run db:migrate` |
+| Tests | `bun run test` |
+| Build | `bun run build` |
+
+Los tests corren contra un **PostgreSQL de servicio del runner**, no contra Supabase: el
+pipeline no necesita ninguna credencial ni servicio externo. Las bases de datos del runner
+existen solo durante el job.
+
+### CD
+
+En push a `main` (o lanzado a mano):
+
+1. **Migrar producción** con `NODE_ENV=production bun run db:migrate`.
+2. **Desplegar a producción** con `vercel deploy --prod`, solo si la migración fue bien.
+
+En cada pull request del mismo repositorio se despliega además una **vista previa** y se
+comenta su URL en el PR. Los PR desde un fork no se despliegan porque GitHub no expone los
+secretos a esos flujos.
+
+### Secretos necesarios
+
+| Secreto | Para qué |
+| --- | --- |
+| `VERCEL_TOKEN` | Desplegar desde Actions. Se crea en Vercel → Account Settings → Tokens. |
+| `VERCEL_ORG_ID` | Identificar la cuenta u organización. Aparece en `.vercel/project.json` tras `vercel link`. |
+| `VERCEL_PROJECT_ID` | Identificar el proyecto. Igual que el anterior. |
+| `PRODUCTION_DIRECT_DATABASE_URL` | Migrar producción: conexión **directa** (puerto 5432), no la del pooler. |
+
+Los dos jobs de producción usan el entorno `production` de GitHub, así que puedes exigir
+aprobación manual antes de desplegar.
+
+### Ámbitos de entorno en Vercel
+
+Vercel define `NODE_ENV=production` **también en las vistas previas**, y nuestra regla elige
+la base de datos por `NODE_ENV`. Por eso cada ámbito necesita su propia configuración:
+
+| Ámbito de Vercel | Dónde corre | Qué configurar |
+| --- | --- | --- |
+| Production | `main` | `DATABASE_URL` y `DIRECT_DATABASE_URL` de la base de **producción**. |
+| Preview | pull requests | `DATABASE_URL` y `DIRECT_DATABASE_URL` de la base de **desarrollo**. Si no, una vista previa escribiría en producción. |
+| Development | `vercel dev` | `TEST_DATABASE_URL` y `TEST_DIRECT_DATABASE_URL`, porque ahí `NODE_ENV=development`. |
+
+### Evitar despliegues duplicados
+
+Si el proyecto de Vercel tiene conectado el repositorio de GitHub, Vercel desplegará por su
+cuenta **además** de `cd.yml`. Elige uno:
+
+- Desactivar la integración de Git en Vercel y desplegar solo desde Actions (lo que hace este
+  repositorio), o
+- Quitar los jobs `deploy` y `preview` de `cd.yml` y dejar que Vercel despliegue, conservando
+  el job `migrate` porque las migraciones no las hace Vercel.
+
 ### Qué cambia en serverless
 
 | Tema | Decisión y motivo |
@@ -441,7 +512,9 @@ financieras del producto (§7 de la especificación) todavía no se han creado.
 ## Tests
 
 La suite corre contra PostgreSQL real para la capa HTTP, y sin framework para dominio y
-casos de uso:
+casos de uso. Antes de ejecutar nada, `tests/global-setup.ts` aplica las migraciones con
+`drizzle-kit migrate` (la misma ruta que producción) y verifica que existan las columnas que
+los tests necesitan: si el esquema está viejo, falla con un mensaje que lo dice.
 
 ```bash
 export TEST_DATABASE_URL="postgresql://.../postgres"   # base o rama de test
