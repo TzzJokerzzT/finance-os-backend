@@ -489,10 +489,13 @@ src/
     └── auth.module.ts             Raíz de composición: puertos → adaptadores, casos de uso
 tests/
 ├── auth.spec.ts                   16 tests de la API por HTTP
-├── env.spec.ts                    8 tests de validación del entorno
+├── env.spec.ts                    10 tests de validación del entorno
+├── env-template.spec.ts           2 tests: la plantilla cubre el esquema
+├── connection-target.spec.ts      7 tests de resolución de conexión por entorno
 ├── rate-limit.spec.ts             7 tests de los contadores
 ├── domain/auth-domain.spec.ts     11 tests de dominio, sin framework ni base de datos
 ├── application/auth-use-cases.spec.ts  11 tests de casos de uso con dobles en memoria
+├── global-setup.ts                Migra y verifica el esquema antes de la suite
 ├── helpers/test-app.ts            Arranque de la app contra la base de test
 └── setup.ts                       Entorno de la suite
 ```
@@ -522,7 +525,7 @@ export DB_SSL=require                                   # disable si es un Postg
 bun run test
 ```
 
-53 tests en cinco archivos:
+64 tests en siete archivos:
 
 - **API** (`auth.spec.ts`, 16): sobre de éxito y de error; registro con workspace y membresía
   `OWNER`; hash bcrypt de coste 12; cookie con sus atributos; duplicado con distinto uso de
@@ -539,8 +542,15 @@ bun run test
   formado, y la rotación completa: revocación con linaje, gracia, reuso que revoca la familia
   y logout que nunca se confunde con robo. Todo con dobles en memoria: sin NestJS, sin base de
   datos y sin HTTP.
-- **Entorno** (`env.spec.ts`, 8) y **contadores** (`rate-limit.spec.ts`, 7: selección del
-  almacenamiento, conteo y bloqueo en memoria y en Redis, separación por clave y falla abierta).
+- **Entorno** (`env.spec.ts`, 10): valores por defecto de serverless, exigencia de Redis y de
+  la base propia en cada entorno, nombre de la variable en el mensaje de error, rechazo de
+  plantillas sin reemplazar y de cadenas de otro motor.
+- **Resolución de conexión** (`connection-target.spec.ts`, 7): qué base usa cada `NODE_ENV`,
+  que desarrollo nunca toma la conexión de producción y el respaldo a la cadena del pooler.
+- **Plantilla de entorno** (`env-template.spec.ts`, 2): la plantilla documenta exactamente las
+  variables del esquema, sin repetirlas ni olvidarlas.
+- **Contadores** (`rate-limit.spec.ts`, 7): selección del almacenamiento, conteo y bloqueo en
+  memoria y en Redis, separación por clave y falla abierta.
 
 La base de test se trunca entre casos y los archivos corren en serie
 (`fileParallelism: false`) porque comparten la misma base.
