@@ -1,6 +1,6 @@
 import type { Response } from 'express';
-import type { AppConfig } from '../../../../shared/infrastructure/config/app-config';
-import type { IssuedSession } from '../../application/dto/auth.dto';
+import type { AppConfig } from '../../../../shared/infrastructure/config/app-config.js';
+import type { IssuedSession } from '../../application/dto/auth.dto.js';
 
 /**
  * La cookie nunca se firma ni transporta datos: solo el token opaco.

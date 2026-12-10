@@ -1,10 +1,10 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { AuthModule } from './modules/auth/auth.module';
-import { AppConfigModule } from './shared/infrastructure/config/config.module';
-import { DatabaseModule } from './shared/infrastructure/database/database.module';
-import { rateLimitStorageProvider } from './shared/infrastructure/throttling/rate-limit-storage.provider';
-import { RateLimitGuard } from './shared/presentation/http/guards/rate-limit.guard';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { AppConfigModule } from './shared/infrastructure/config/config.module.js';
+import { DatabaseModule } from './shared/infrastructure/database/database.module.js';
+import { rateLimitStorageProvider } from './shared/infrastructure/throttling/rate-limit-storage.provider.js';
+import { RateLimitGuard } from './shared/presentation/http/guards/rate-limit.guard.js';
 
 @Module({
   imports: [AppConfigModule, DatabaseModule, AuthModule],

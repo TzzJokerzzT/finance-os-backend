@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { AppConfig } from '../src/shared/infrastructure/config/app-config';
-import { InMemoryRateLimitStorage } from '../src/shared/infrastructure/throttling/in-memory-rate-limit.storage';
-import { createRateLimitStorage } from '../src/shared/infrastructure/throttling/rate-limit-storage.provider';
+import type { AppConfig } from '../src/shared/infrastructure/config/app-config.js';
+import { InMemoryRateLimitStorage } from '../src/shared/infrastructure/throttling/in-memory-rate-limit.storage.js';
+import { createRateLimitStorage } from '../src/shared/infrastructure/throttling/rate-limit-storage.provider.js';
 import {
   RedisRateLimitStorage,
   type ThrottlerRedisClient,
-} from '../src/shared/infrastructure/throttling/redis-rate-limit.storage';
+} from '../src/shared/infrastructure/throttling/redis-rate-limit.storage.js';
 
 /** Doble en memoria con la misma semántica que usa el almacenamiento (INCR + PTTL). */
 class FakeRedis implements ThrottlerRedisClient {

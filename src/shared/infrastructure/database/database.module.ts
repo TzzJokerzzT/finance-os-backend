@@ -1,8 +1,8 @@
 import { Global, Inject, Injectable, Module, type OnApplicationShutdown } from '@nestjs/common';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
-import { AppConfig } from '../config/app-config';
-import { schema } from './schema';
+import { AppConfig } from '../config/app-config.js';
+import { schema } from './schema/index.js';
 
 export const DRIZZLE = Symbol('DRIZZLE');
 export const PG_CLIENT = Symbol('PG_CLIENT');

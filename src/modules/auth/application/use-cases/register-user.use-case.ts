@@ -1,15 +1,15 @@
-import type { Clock } from '../../../../shared/application/ports/clock.port';
-import type { IdGenerator } from '../../../../shared/application/ports/id-generator.port';
-import { User } from '../../domain/entities/user';
-import { Workspace } from '../../domain/entities/workspace';
-import { EmailAlreadyTakenError } from '../../domain/errors/auth.errors';
-import type { PasswordHasher } from '../../domain/ports/password-hasher.port';
-import type { UserRepository } from '../../domain/ports/user.repository';
-import { DisplayName } from '../../domain/value-objects/display-name';
-import { Email } from '../../domain/value-objects/email';
-import { PasswordPolicy } from '../../domain/value-objects/password-policy';
-import type { AuthResult, RegisterUserInput } from '../dto/auth.dto';
-import type { SessionIssuer } from '../services/session-issuer';
+import type { Clock } from '../../../../shared/application/ports/clock.port.js';
+import type { IdGenerator } from '../../../../shared/application/ports/id-generator.port.js';
+import { User } from '../../domain/entities/user.js';
+import { Workspace } from '../../domain/entities/workspace.js';
+import { EmailAlreadyTakenError } from '../../domain/errors/auth.errors.js';
+import type { PasswordHasher } from '../../domain/ports/password-hasher.port.js';
+import type { UserRepository } from '../../domain/ports/user.repository.js';
+import { DisplayName } from '../../domain/value-objects/display-name.js';
+import { Email } from '../../domain/value-objects/email.js';
+import { PasswordPolicy } from '../../domain/value-objects/password-policy.js';
+import type { AuthResult, RegisterUserInput } from '../dto/auth.dto.js';
+import type { SessionIssuer } from '../services/session-issuer.js';
 
 export class RegisterUserUseCase {
   constructor(

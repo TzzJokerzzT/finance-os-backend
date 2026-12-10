@@ -1,4 +1,4 @@
-import type { WorkspaceSummary } from '../entities/workspace';
+import type { WorkspaceSummary } from '../entities/workspace.js';
 
 export interface WorkspaceRepository {
   findPrimaryForUser(userId: string): Promise<WorkspaceSummary | null>;

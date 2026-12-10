@@ -1,9 +1,9 @@
 import type { Provider } from '@nestjs/common';
 import { Redis } from '@upstash/redis';
-import { RATE_LIMIT_STORAGE, type RateLimitStorage } from '../../application/rate-limit';
-import { AppConfig } from '../config/app-config';
-import { InMemoryRateLimitStorage } from './in-memory-rate-limit.storage';
-import { RedisRateLimitStorage } from './redis-rate-limit.storage';
+import { RATE_LIMIT_STORAGE, type RateLimitStorage } from '../../application/rate-limit.js';
+import { AppConfig } from '../config/app-config.js';
+import { InMemoryRateLimitStorage } from './in-memory-rate-limit.storage.js';
+import { RedisRateLimitStorage } from './redis-rate-limit.storage.js';
 
 /**
  * Elige el almacenamiento del contador: Redis compartido cuando está configurado,

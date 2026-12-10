@@ -1,9 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
-import { type Database, DRIZZLE } from '../../../../shared/infrastructure/database/database.module';
-import { workspaceMembers, workspaces } from '../../../../shared/infrastructure/database/schema';
-import type { WorkspaceSummary } from '../../domain/entities/workspace';
-import type { WorkspaceRepository } from '../../domain/ports/workspace.repository';
+import {
+  type Database,
+  DRIZZLE,
+} from '../../../../shared/infrastructure/database/database.module.js';
+import {
+  workspaceMembers,
+  workspaces,
+} from '../../../../shared/infrastructure/database/schema/index.js';
+import type { WorkspaceSummary } from '../../domain/entities/workspace.js';
+import type { WorkspaceRepository } from '../../domain/ports/workspace.repository.js';
 
 @Injectable()
 export class DrizzleWorkspaceRepository implements WorkspaceRepository {

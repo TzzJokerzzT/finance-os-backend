@@ -1,31 +1,34 @@
 import { Module } from '@nestjs/common';
-import type { Clock } from '../../shared/application/ports/clock.port';
-import { CLOCK } from '../../shared/application/ports/clock.port';
-import type { IdGenerator } from '../../shared/application/ports/id-generator.port';
-import { ID_GENERATOR } from '../../shared/application/ports/id-generator.port';
-import { SystemClock } from '../../shared/infrastructure/clock/system-clock';
-import { AppConfig } from '../../shared/infrastructure/config/app-config';
-import { CryptoIdGenerator } from '../../shared/infrastructure/ids/crypto-id-generator';
-import { SessionIssuer } from './application/services/session-issuer';
-import { GetCurrentUserUseCase } from './application/use-cases/get-current-user.use-case';
-import { LoginUseCase } from './application/use-cases/login.use-case';
-import { LogoutUseCase } from './application/use-cases/logout.use-case';
-import { RegisterUserUseCase } from './application/use-cases/register-user.use-case';
-import { PASSWORD_HASHER, type PasswordHasher } from './domain/ports/password-hasher.port';
-import { SESSION_REPOSITORY, type SessionRepository } from './domain/ports/session.repository';
-import { SESSION_TOKEN_SERVICE, type SessionTokenService } from './domain/ports/session-token.port';
-import { USER_REPOSITORY, type UserRepository } from './domain/ports/user.repository';
+import type { Clock } from '../../shared/application/ports/clock.port.js';
+import { CLOCK } from '../../shared/application/ports/clock.port.js';
+import type { IdGenerator } from '../../shared/application/ports/id-generator.port.js';
+import { ID_GENERATOR } from '../../shared/application/ports/id-generator.port.js';
+import { SystemClock } from '../../shared/infrastructure/clock/system-clock.js';
+import { AppConfig } from '../../shared/infrastructure/config/app-config.js';
+import { CryptoIdGenerator } from '../../shared/infrastructure/ids/crypto-id-generator.js';
+import { SessionIssuer } from './application/services/session-issuer.js';
+import { GetCurrentUserUseCase } from './application/use-cases/get-current-user.use-case.js';
+import { LoginUseCase } from './application/use-cases/login.use-case.js';
+import { LogoutUseCase } from './application/use-cases/logout.use-case.js';
+import { RegisterUserUseCase } from './application/use-cases/register-user.use-case.js';
+import { PASSWORD_HASHER, type PasswordHasher } from './domain/ports/password-hasher.port.js';
+import { SESSION_REPOSITORY, type SessionRepository } from './domain/ports/session.repository.js';
+import {
+  SESSION_TOKEN_SERVICE,
+  type SessionTokenService,
+} from './domain/ports/session-token.port.js';
+import { USER_REPOSITORY, type UserRepository } from './domain/ports/user.repository.js';
 import {
   WORKSPACE_REPOSITORY,
   type WorkspaceRepository,
-} from './domain/ports/workspace.repository';
-import { DrizzleSessionRepository } from './infrastructure/persistence/drizzle-session.repository';
-import { DrizzleUserRepository } from './infrastructure/persistence/drizzle-user.repository';
-import { DrizzleWorkspaceRepository } from './infrastructure/persistence/drizzle-workspace.repository';
-import { BcryptPasswordHasher } from './infrastructure/security/bcrypt-password-hasher';
-import { CryptoSessionTokenService } from './infrastructure/security/crypto-session-token';
-import { AuthController } from './presentation/http/auth.controller';
-import { SessionGuard } from './presentation/http/session.guard';
+} from './domain/ports/workspace.repository.js';
+import { DrizzleSessionRepository } from './infrastructure/persistence/drizzle-session.repository.js';
+import { DrizzleUserRepository } from './infrastructure/persistence/drizzle-user.repository.js';
+import { DrizzleWorkspaceRepository } from './infrastructure/persistence/drizzle-workspace.repository.js';
+import { BcryptPasswordHasher } from './infrastructure/security/bcrypt-password-hasher.js';
+import { CryptoSessionTokenService } from './infrastructure/security/crypto-session-token.js';
+import { AuthController } from './presentation/http/auth.controller.js';
+import { SessionGuard } from './presentation/http/session.guard.js';
 
 /**
  * Raíz de composición del módulo: une puertos del dominio con adaptadores de

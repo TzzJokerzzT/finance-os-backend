@@ -20,6 +20,7 @@ Docker en ningún entorno.
 | Gestor de paquetes | Bun |
 | Lenguaje | TypeScript 5.9 en modo `strict`, con decoradores |
 | Framework | NestJS 12 (adaptador Express) |
+| Módulos | ESM nativo: `"type": "module"` en `package.json` y `module: NodeNext` en `tsconfig.json` |
 | Arquitectura | Clean Architecture por módulo: dominio, aplicación, infraestructura, presentación |
 | Validación | valibot 1.6 |
 | ORM | Drizzle ORM + drizzle-kit (Prisma está prohibido) |
@@ -213,6 +214,7 @@ cuenta **además** de `cd.yml`. Elige uno:
 
 | Tema | Decisión y motivo |
 | --- | --- |
+| Formato de módulo | NestJS 12 es ESM puro: ya no publica CommonJS. El proyecto compila con `"type": "module"` y `module: NodeNext`, y todo import relativo lleva su `.js`. Si se compila a CommonJS, Vercel falla al cargar la función con `ERR_REQUIRE_ESM` antes de que Nest arranque. |
 | Conexiones | `DB_POOL_MAX=1` por instancia y cadena *pooled*. El pooler multiplexa; el pool local solo cubre la concurrencia de una instancia. |
 | Prepared statements | `prepare: false` obligatorio: los poolers en modo transacción rechazan los prepared statements de `postgres.js` con `prepared statement "s0" already exists`. |
 | Rate limiting | Un contador en memoria cuenta por instancia y se reinicia en cada cold start. Con Upstash los límites son compartidos, y en producción el arranque falla si falta. |
@@ -334,6 +336,7 @@ Un 500 en producción suele ser una de estas dos cosas, y se distinguen en un se
 
 | Síntoma | Causa | Arreglo |
 | --- | --- | --- |
+| `ERR_REQUIRE_ESM` al invocar cualquier ruta: el log nombra `@nestjs/common/index.js` | La función se cargó como CommonJS contra un paquete que solo existe como ESM | El proyecto debe seguir en ESM: `"type": "module"` en `package.json` y `module: NodeNext` en `tsconfig.json`, con `.js` en los imports relativos |
 | `register` y `login` dan 500, pero `GET /auth/me` responde 401 | La base de producción no tiene esquema: `/auth/me` sin cookie falla antes de tocar la base | `NODE_ENV=production bun run db:migrate` |
 | Todo da 500, incluido `GET /auth/me` | El arranque falla: falta alguna variable en el ámbito de Vercel | Leer los Runtime Logs y completar las variables |
 

@@ -1,5 +1,5 @@
-import type { PublicUser } from '../../domain/entities/user';
-import type { WorkspaceSummary } from '../../domain/entities/workspace';
+import type { PublicUser } from '../../domain/entities/user.js';
+import type { WorkspaceSummary } from '../../domain/entities/workspace.js';
 
 export interface SessionContext {
   userAgent: string | null;

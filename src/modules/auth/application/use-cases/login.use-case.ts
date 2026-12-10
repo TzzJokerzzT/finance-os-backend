@@ -1,10 +1,10 @@
-import { InvalidCredentialsError } from '../../domain/errors/auth.errors';
-import type { PasswordHasher } from '../../domain/ports/password-hasher.port';
-import type { UserRepository } from '../../domain/ports/user.repository';
-import type { WorkspaceRepository } from '../../domain/ports/workspace.repository';
-import { Email } from '../../domain/value-objects/email';
-import type { AuthResult, LoginInput } from '../dto/auth.dto';
-import type { SessionIssuer } from '../services/session-issuer';
+import { InvalidCredentialsError } from '../../domain/errors/auth.errors.js';
+import type { PasswordHasher } from '../../domain/ports/password-hasher.port.js';
+import type { UserRepository } from '../../domain/ports/user.repository.js';
+import type { WorkspaceRepository } from '../../domain/ports/workspace.repository.js';
+import { Email } from '../../domain/value-objects/email.js';
+import type { AuthResult, LoginInput } from '../dto/auth.dto.js';
+import type { SessionIssuer } from '../services/session-issuer.js';
 
 const DECOY_PASSWORD = 'contrasena-senuelo-para-tiempos';
 

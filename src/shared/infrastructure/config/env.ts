@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { issuePath } from '../../presentation/http/valibot/issues';
+import { issuePath } from '../../presentation/http/valibot/issues.js';
 
 /**
  * Lee un entero desde una variable de entorno en formato texto.

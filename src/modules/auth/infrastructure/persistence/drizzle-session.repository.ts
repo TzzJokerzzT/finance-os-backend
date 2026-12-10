@@ -1,9 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
-import { type Database, DRIZZLE } from '../../../../shared/infrastructure/database/database.module';
-import { sessions } from '../../../../shared/infrastructure/database/schema';
-import { Session, type SessionRevocationReason } from '../../domain/entities/session';
-import type { SessionRepository } from '../../domain/ports/session.repository';
+import {
+  type Database,
+  DRIZZLE,
+} from '../../../../shared/infrastructure/database/database.module.js';
+import { sessions } from '../../../../shared/infrastructure/database/schema/index.js';
+import { Session, type SessionRevocationReason } from '../../domain/entities/session.js';
+import type { SessionRepository } from '../../domain/ports/session.repository.js';
 
 const SESSION_COLUMNS = {
   id: sessions.id,

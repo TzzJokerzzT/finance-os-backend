@@ -1,17 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { eq } from 'drizzle-orm';
-import { type Database, DRIZZLE } from '../../../../shared/infrastructure/database/database.module';
-import { isUniqueViolation } from '../../../../shared/infrastructure/database/errors';
+import {
+  type Database,
+  DRIZZLE,
+} from '../../../../shared/infrastructure/database/database.module.js';
+import { isUniqueViolation } from '../../../../shared/infrastructure/database/errors.js';
 import {
   users,
   workspaceMembers,
   workspaces,
-} from '../../../../shared/infrastructure/database/schema';
-import { User } from '../../domain/entities/user';
-import type { Workspace } from '../../domain/entities/workspace';
-import { EmailAlreadyTakenError } from '../../domain/errors/auth.errors';
-import type { CreatedOwnerAccount, UserRepository } from '../../domain/ports/user.repository';
-import { Email } from '../../domain/value-objects/email';
+} from '../../../../shared/infrastructure/database/schema/index.js';
+import { User } from '../../domain/entities/user.js';
+import type { Workspace } from '../../domain/entities/workspace.js';
+import { EmailAlreadyTakenError } from '../../domain/errors/auth.errors.js';
+import type { CreatedOwnerAccount, UserRepository } from '../../domain/ports/user.repository.js';
+import { Email } from '../../domain/value-objects/email.js';
 
 interface UserRow {
   id: string;

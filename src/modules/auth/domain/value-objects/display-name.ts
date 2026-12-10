@@ -1,4 +1,4 @@
-import { InvalidDisplayNameError } from '../errors/auth.errors';
+import { InvalidDisplayNameError } from '../errors/auth.errors.js';
 
 const MIN_LENGTH = 2;
 const MAX_LENGTH = 80;

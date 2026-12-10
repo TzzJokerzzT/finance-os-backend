@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { resolve } from 'node:path';
 import postgres from 'postgres';
-import { resolveMigrationUrl } from '../src/shared/infrastructure/database/connection-target';
+import { resolveMigrationUrl } from '../src/shared/infrastructure/database/connection-target.js';
 
 /**
  * Columnas que la suite necesita. Si falta alguna, el esquema está desactualizado y las

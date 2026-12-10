@@ -1,4 +1,4 @@
-import type { Email } from '../value-objects/email';
+import type { Email } from '../value-objects/email.js';
 
 /** Proyección pública del usuario: nunca incluye el hash de la contraseña. */
 export interface PublicUser {

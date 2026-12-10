@@ -1,16 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { Session } from '../../src/modules/auth/domain/entities/session';
+import { Session } from '../../src/modules/auth/domain/entities/session.js';
 import {
   InvalidDisplayNameError,
   InvalidEmailError,
   WeakPasswordError,
-} from '../../src/modules/auth/domain/errors/auth.errors';
-import { DisplayName } from '../../src/modules/auth/domain/value-objects/display-name';
-import { Email } from '../../src/modules/auth/domain/value-objects/email';
+} from '../../src/modules/auth/domain/errors/auth.errors.js';
+import { DisplayName } from '../../src/modules/auth/domain/value-objects/display-name.js';
+import { Email } from '../../src/modules/auth/domain/value-objects/email.js';
 import {
   PASSWORD_MAX_BYTES,
   PasswordPolicy,
-} from '../../src/modules/auth/domain/value-objects/password-policy';
+} from '../../src/modules/auth/domain/value-objects/password-policy.js';
 
 // El dominio se prueba sin base de datos, sin NestJS y sin HTTP: esa es la garantía
 // de la regla de dependencia.

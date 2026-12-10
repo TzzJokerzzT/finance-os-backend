@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { RateLimitProfile } from '../../application/rate-limit';
-import { resolveDatabaseUrl } from '../database/connection-target';
-import type { Env } from './env';
+import type { RateLimitProfile } from '../../application/rate-limit.js';
+import { resolveDatabaseUrl } from '../database/connection-target.js';
+import type { Env } from './env.js';
 
 /** Acceso tipado a la configuración ya validada por `validateEnv`. */
 @Injectable()

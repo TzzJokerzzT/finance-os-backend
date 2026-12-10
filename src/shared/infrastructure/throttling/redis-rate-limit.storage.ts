@@ -1,5 +1,5 @@
 import { Logger } from '@nestjs/common';
-import type { RateLimitRecord, RateLimitStorage } from '../../application/rate-limit';
+import type { RateLimitRecord, RateLimitStorage } from '../../application/rate-limit.js';
 
 /** Subconjunto de comandos que necesita el almacenamiento, para poder probarlo con un doble. */
 export interface ThrottlerRedisClient {

@@ -1,10 +1,10 @@
-import type { Clock } from '../../../../shared/application/ports/clock.port';
-import { InvalidSessionError, SessionReuseDetectedError } from '../../domain/errors/auth.errors';
-import type { SessionRepository } from '../../domain/ports/session.repository';
-import type { SessionTokenService } from '../../domain/ports/session-token.port';
-import type { UserRepository } from '../../domain/ports/user.repository';
-import type { WorkspaceRepository } from '../../domain/ports/workspace.repository';
-import type { SessionIdentity } from '../dto/auth.dto';
+import type { Clock } from '../../../../shared/application/ports/clock.port.js';
+import { InvalidSessionError, SessionReuseDetectedError } from '../../domain/errors/auth.errors.js';
+import type { SessionRepository } from '../../domain/ports/session.repository.js';
+import type { SessionTokenService } from '../../domain/ports/session-token.port.js';
+import type { UserRepository } from '../../domain/ports/user.repository.js';
+import type { WorkspaceRepository } from '../../domain/ports/workspace.repository.js';
+import type { SessionIdentity } from '../dto/auth.dto.js';
 
 export class GetCurrentUserUseCase {
   constructor(

@@ -2,11 +2,14 @@ import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { sql } from 'drizzle-orm';
-import { AppModule } from '../../src/app.module';
-import { configureApp } from '../../src/app.setup';
-import { AppConfig } from '../../src/shared/infrastructure/config/app-config';
-import { type Env, validateEnv } from '../../src/shared/infrastructure/config/env';
-import { type Database, DRIZZLE } from '../../src/shared/infrastructure/database/database.module';
+import { AppModule } from '../../src/app.module.js';
+import { configureApp } from '../../src/app.setup.js';
+import { AppConfig } from '../../src/shared/infrastructure/config/app-config.js';
+import { type Env, validateEnv } from '../../src/shared/infrastructure/config/env.js';
+import {
+  type Database,
+  DRIZZLE,
+} from '../../src/shared/infrastructure/database/database.module.js';
 
 export interface TestAppOptions {
   /** Ajustes de configuración por app, para ejercitar umbrales concretos. */

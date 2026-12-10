@@ -1,4 +1,4 @@
-import { DomainError } from '../../../../shared/domain/domain-error';
+import { DomainError } from '../../../../shared/domain/domain-error.js';
 
 export class EmailAlreadyTakenError extends DomainError {
   readonly code = 'EMAIL_TAKEN';

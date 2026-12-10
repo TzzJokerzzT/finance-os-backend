@@ -1,6 +1,6 @@
-import type { Clock } from '../../../../shared/application/ports/clock.port';
-import type { SessionRepository } from '../../domain/ports/session.repository';
-import type { SessionTokenService } from '../../domain/ports/session-token.port';
+import type { Clock } from '../../../../shared/application/ports/clock.port.js';
+import type { SessionRepository } from '../../domain/ports/session.repository.js';
+import type { SessionTokenService } from '../../domain/ports/session-token.port.js';
 
 export class LogoutUseCase {
   constructor(

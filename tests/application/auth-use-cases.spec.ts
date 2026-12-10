@@ -1,33 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { SessionIssuer } from '../../src/modules/auth/application/services/session-issuer';
-import { GetCurrentUserUseCase } from '../../src/modules/auth/application/use-cases/get-current-user.use-case';
-import { LoginUseCase } from '../../src/modules/auth/application/use-cases/login.use-case';
-import { LogoutUseCase } from '../../src/modules/auth/application/use-cases/logout.use-case';
-import { RegisterUserUseCase } from '../../src/modules/auth/application/use-cases/register-user.use-case';
+import { SessionIssuer } from '../../src/modules/auth/application/services/session-issuer.js';
+import { GetCurrentUserUseCase } from '../../src/modules/auth/application/use-cases/get-current-user.use-case.js';
+import { LoginUseCase } from '../../src/modules/auth/application/use-cases/login.use-case.js';
+import { LogoutUseCase } from '../../src/modules/auth/application/use-cases/logout.use-case.js';
+import { RegisterUserUseCase } from '../../src/modules/auth/application/use-cases/register-user.use-case.js';
 import type {
   Session,
   SessionRevocationReason,
-} from '../../src/modules/auth/domain/entities/session';
-import type { User } from '../../src/modules/auth/domain/entities/user';
-import type { Workspace } from '../../src/modules/auth/domain/entities/workspace';
+} from '../../src/modules/auth/domain/entities/session.js';
+import type { User } from '../../src/modules/auth/domain/entities/user.js';
+import type { Workspace } from '../../src/modules/auth/domain/entities/workspace.js';
 import {
   EmailAlreadyTakenError,
   InvalidCredentialsError,
   InvalidSessionError,
   SessionReuseDetectedError,
   WeakPasswordError,
-} from '../../src/modules/auth/domain/errors/auth.errors';
-import type { PasswordHasher } from '../../src/modules/auth/domain/ports/password-hasher.port';
-import type { SessionRepository } from '../../src/modules/auth/domain/ports/session.repository';
-import type { SessionTokenService } from '../../src/modules/auth/domain/ports/session-token.port';
+} from '../../src/modules/auth/domain/errors/auth.errors.js';
+import type { PasswordHasher } from '../../src/modules/auth/domain/ports/password-hasher.port.js';
+import type { SessionRepository } from '../../src/modules/auth/domain/ports/session.repository.js';
+import type { SessionTokenService } from '../../src/modules/auth/domain/ports/session-token.port.js';
 import type {
   CreatedOwnerAccount,
   UserRepository,
-} from '../../src/modules/auth/domain/ports/user.repository';
-import type { WorkspaceRepository } from '../../src/modules/auth/domain/ports/workspace.repository';
-import type { Email } from '../../src/modules/auth/domain/value-objects/email';
-import type { Clock } from '../../src/shared/application/ports/clock.port';
-import type { IdGenerator } from '../../src/shared/application/ports/id-generator.port';
+} from '../../src/modules/auth/domain/ports/user.repository.js';
+import type { WorkspaceRepository } from '../../src/modules/auth/domain/ports/workspace.repository.js';
+import type { Email } from '../../src/modules/auth/domain/value-objects/email.js';
+import type { Clock } from '../../src/shared/application/ports/clock.port.js';
+import type { IdGenerator } from '../../src/shared/application/ports/id-generator.port.js';
 
 // Dobles en memoria: los casos de uso se prueban sin NestJS, sin PostgreSQL y sin HTTP.
 

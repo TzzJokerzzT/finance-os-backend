@@ -1,9 +1,9 @@
-import type { Clock } from '../../../../shared/application/ports/clock.port';
-import type { IdGenerator } from '../../../../shared/application/ports/id-generator.port';
-import { Session } from '../../domain/entities/session';
-import type { SessionRepository } from '../../domain/ports/session.repository';
-import type { SessionTokenService } from '../../domain/ports/session-token.port';
-import type { IssuedSession, SessionContext } from '../dto/auth.dto';
+import type { Clock } from '../../../../shared/application/ports/clock.port.js';
+import type { IdGenerator } from '../../../../shared/application/ports/id-generator.port.js';
+import { Session } from '../../domain/entities/session.js';
+import type { SessionRepository } from '../../domain/ports/session.repository.js';
+import type { SessionTokenService } from '../../domain/ports/session-token.port.js';
+import type { IssuedSession, SessionContext } from '../dto/auth.dto.js';
 
 /**
  * Emisión y rotación de sesiones. Un único lugar donde viven las dos reglas: qué se

@@ -1,4 +1,4 @@
-import type { DomainError } from '../../../domain/domain-error';
+import type { DomainError } from '../../../domain/domain-error.js';
 
 export interface HttpErrorDescriptor {
   status: number;

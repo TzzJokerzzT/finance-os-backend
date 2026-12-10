@@ -1,7 +1,7 @@
 import { createParamDecorator, type ExecutionContext } from '@nestjs/common';
-import { AppException } from '../../../../shared/presentation/http/errors/app.exception';
-import type { SessionIdentity } from '../../application/dto/auth.dto';
-import type { RequestWithIdentity } from './request-with-identity';
+import { AppException } from '../../../../shared/presentation/http/errors/app.exception.js';
+import type { SessionIdentity } from '../../application/dto/auth.dto.js';
+import type { RequestWithIdentity } from './request-with-identity.js';
 
 /** Identidad resuelta por `SessionGuard`. Solo es válido en rutas protegidas. */
 export const CurrentIdentity = createParamDecorator(

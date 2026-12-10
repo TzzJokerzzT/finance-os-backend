@@ -2,9 +2,9 @@ import type { INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
-import { AppConfig } from './shared/infrastructure/config/app-config';
-import { ApiExceptionFilter } from './shared/presentation/http/envelope/api-exception.filter';
-import { ApiResponseInterceptor } from './shared/presentation/http/envelope/api-response.interceptor';
+import { AppConfig } from './shared/infrastructure/config/app-config.js';
+import { ApiExceptionFilter } from './shared/presentation/http/envelope/api-exception.filter.js';
+import { ApiResponseInterceptor } from './shared/presentation/http/envelope/api-response.interceptor.js';
 
 export const API_PREFIX = 'api/v1';
 

@@ -1,8 +1,8 @@
 import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
-import { AppConfig } from '../../../../shared/infrastructure/config/app-config';
-import { AppException } from '../../../../shared/presentation/http/errors/app.exception';
-import { GetCurrentUserUseCase } from '../../application/use-cases/get-current-user.use-case';
-import type { RequestWithIdentity } from './request-with-identity';
+import { AppConfig } from '../../../../shared/infrastructure/config/app-config.js';
+import { AppException } from '../../../../shared/presentation/http/errors/app.exception.js';
+import { GetCurrentUserUseCase } from '../../application/use-cases/get-current-user.use-case.js';
+import type { RequestWithIdentity } from './request-with-identity.js';
 
 @Injectable()
 export class SessionGuard implements CanActivate {

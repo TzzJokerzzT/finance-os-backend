@@ -1,5 +1,5 @@
 import { SetMetadata } from '@nestjs/common';
-import type { RateLimitProfile } from '../../../application/rate-limit';
+import type { RateLimitProfile } from '../../../application/rate-limit.js';
 
 export const RATE_LIMIT_PROFILE_KEY = 'finance-os:rate-limit-profile';
 

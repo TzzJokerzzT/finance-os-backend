@@ -8,8 +8,8 @@ import {
 import type { Reflector } from '@nestjs/core';
 import type { Response } from 'express';
 import { map, type Observable } from 'rxjs';
-import { type ApiSuccessBody, successBody } from './api-envelope';
-import { RESPONSE_MESSAGE_KEY } from './response-message.decorator';
+import { type ApiSuccessBody, successBody } from './api-envelope.js';
+import { RESPONSE_MESSAGE_KEY } from './response-message.decorator.js';
 
 const DEFAULT_MESSAGE = 'Operación exitosa';
 

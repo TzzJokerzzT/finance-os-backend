@@ -2,12 +2,12 @@ import 'dotenv/config';
 import { Redis } from '@upstash/redis';
 import bcrypt from 'bcrypt';
 import postgres from 'postgres';
-import { type Env, validateEnv } from '../src/shared/infrastructure/config/env';
+import { type Env, validateEnv } from '../src/shared/infrastructure/config/env.js';
 import {
   isProduction,
   resolveDatabaseUrl,
   resolveMigrationUrl,
-} from '../src/shared/infrastructure/database/connection-target';
+} from '../src/shared/infrastructure/database/connection-target.js';
 
 /**
  * Diagnóstico del despliegue. Comprueba, en el orden en que fallan las cosas, lo que un

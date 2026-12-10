@@ -1,4 +1,4 @@
-import type { RateLimitRecord, RateLimitStorage } from '../../application/rate-limit';
+import type { RateLimitRecord, RateLimitStorage } from '../../application/rate-limit.js';
 
 interface Entry {
   hits: number;

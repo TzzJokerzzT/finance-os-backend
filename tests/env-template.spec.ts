@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { envSchema } from '../src/shared/infrastructure/config/env';
+import { envSchema } from '../src/shared/infrastructure/config/env.js';
 
 const TEMPLATE = 'env.example';
 

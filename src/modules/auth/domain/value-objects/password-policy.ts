@@ -1,4 +1,4 @@
-import { WeakPasswordError } from '../errors/auth.errors';
+import { WeakPasswordError } from '../errors/auth.errors.js';
 
 export const PASSWORD_MIN_LENGTH = 8;
 
