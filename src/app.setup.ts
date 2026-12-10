@@ -1,8 +1,10 @@
 import type { INestApplication } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
-import { ApiExceptionFilter } from './common/filters/api-exception.filter';
-import { AppConfig } from './config/app-config';
+import { AppConfig } from './shared/infrastructure/config/app-config';
+import { ApiExceptionFilter } from './shared/presentation/http/envelope/api-exception.filter';
+import { ApiResponseInterceptor } from './shared/presentation/http/envelope/api-response.interceptor';
 
 export const API_PREFIX = 'api/v1';
 
@@ -13,7 +15,7 @@ export const API_PREFIX = 'api/v1';
 export function configureApp(app: INestApplication): void {
   const config = app.get(AppConfig);
 
-  // Detrás de un proxy (Vercel, Fly) el cliente real llega en X-Forwarded-For:
+  // Detrás de un proxy (Vercel) el cliente real llega en X-Forwarded-For:
   // sin esto el rate limiting agruparía a todos los usuarios bajo una sola IP.
   app.getHttpAdapter().getInstance().set('trust proxy', 1);
 
@@ -26,6 +28,9 @@ export function configureApp(app: INestApplication): void {
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     maxAge: 600,
   });
+
+  // El sobre de éxito y el contrato de error son globales: ningún controlador los repite.
+  app.useGlobalInterceptors(new ApiResponseInterceptor(app.get(Reflector)));
   app.useGlobalFilters(new ApiExceptionFilter());
   app.enableShutdownHooks();
 }

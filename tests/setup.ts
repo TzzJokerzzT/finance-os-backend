@@ -15,6 +15,12 @@ if (!testDatabaseUrl) {
 
 process.env.DATABASE_URL = testDatabaseUrl;
 
+// Determinismo: la suite usa el contador en memoria, no la instancia de Upstash del
+// desarrollador. Sin esto, un entorno con Upstash configurado cambiaría el resultado
+// del test de límites según la red.
+delete process.env.UPSTASH_REDIS_REST_URL;
+delete process.env.UPSTASH_REDIS_REST_TOKEN;
+
 // Los tests de comportamiento no deben chocar con el rate limiting; el test
 // dedicado levanta su propia app con límites bajos. Sin UPSTASH_* configurado, el
 // almacenamiento cae a memoria del proceso, que es justo lo que necesita la suite.

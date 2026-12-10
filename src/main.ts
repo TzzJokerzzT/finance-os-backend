@@ -3,7 +3,7 @@ import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { API_PREFIX, configureApp } from './app.setup';
-import { AppConfig } from './config/app-config';
+import { AppConfig } from './shared/infrastructure/config/app-config';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);

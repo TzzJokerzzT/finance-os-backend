@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateEnv } from '../src/config/env';
+import { validateEnv } from '../src/shared/infrastructure/config/env';
 
 const BASE = { DATABASE_URL: 'postgresql://user:pass@host:5432/db' };
 const REDIS = {
@@ -40,6 +40,26 @@ describe('Validación del entorno', () => {
   it('exige una cadena de conexión PostgreSQL', () => {
     expect(() => validateEnv({})).toThrow(/DATABASE_URL/);
     expect(() => validateEnv({ DATABASE_URL: 'mysql://host/db' })).toThrow(/DATABASE_URL/);
+  });
+
+  it('rechaza valores de plantilla sin reemplazar', () => {
+    expect(() =>
+      validateEnv({ DATABASE_URL: 'postgresql://postgres.<proyecto>:<password>@host/db' }),
+    ).toThrow(/plantilla sin reemplazar/);
+
+    expect(() =>
+      validateEnv({
+        ...BASE,
+        UPSTASH_REDIS_REST_URL: 'https://<tu-instancia>.upstash.io',
+        UPSTASH_REDIS_REST_TOKEN: '<token>',
+      }),
+    ).toThrow(/plantilla sin reemplazar/);
+  });
+
+  it('trata un valor vacío de Upstash como no configurado', () => {
+    const env = validateEnv({ ...BASE, UPSTASH_REDIS_REST_URL: '', UPSTASH_REDIS_REST_TOKEN: '' });
+
+    expect(env.UPSTASH_REDIS_REST_URL).toBe('');
   });
 
   it('permite desactivar SSL solo de forma explícita', () => {

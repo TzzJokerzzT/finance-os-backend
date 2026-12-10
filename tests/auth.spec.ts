@@ -1,6 +1,11 @@
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { sessions, users, workspaceMembers, workspaces } from '../src/database/schema';
+import {
+  sessions,
+  users,
+  workspaceMembers,
+  workspaces,
+} from '../src/shared/infrastructure/database/schema';
 import { createTestApp, type TestApp } from './helpers/test-app';
 
 const API = '/api/v1/auth';
@@ -68,17 +73,23 @@ describe('Autenticación', () => {
 
   describe('POST /auth/register', () => {
     it('crea usuario, espacio privado y membresía OWNER, y abre sesión', async () => {
-      // S4: registro con workspace privado en una sola transacción y cookie HttpOnly.
       const response = await register(context).expect(201);
 
-      expect(response.body.user).toMatchObject({
+      // Sobre de éxito: status, data y message.
+      expect(response.body).toMatchObject({
+        status: 'success',
+        message: 'Cuenta creada correctamente',
+      });
+      expect(response.body.data.user).toMatchObject({
         email: 'ana.perez@example.com',
         displayName: 'Ana Pérez',
       });
-      expect(response.body.user.id).toEqual(expect.any(String));
-      expect(response.body.workspace).toMatchObject({ role: 'OWNER' });
-      expect(response.body).not.toHaveProperty('password');
+      expect(response.body.data.user.id).toEqual(expect.any(String));
+      expect(response.body.data.workspace).toMatchObject({ role: 'OWNER' });
+
+      // Ni la contraseña ni el hash salen del servidor.
       expect(JSON.stringify(response.body)).not.toContain(REGISTRATION.password);
+      expect(JSON.stringify(response.body)).not.toMatch(/\$2b\$/);
 
       const cookie = sessionCookieOf(response);
       const setCookie = sessionSetCookie(response);
@@ -127,10 +138,11 @@ describe('Autenticación', () => {
         email: 'ANA.PEREZ@example.COM',
       }).expect(409);
 
-      expect(response.body).toMatchObject({
-        statusCode: 409,
-        error: 'EMAIL_TAKEN',
+      expect(response.body).toEqual({
+        status: 'error',
+        data: null,
         message: 'Ya existe una cuenta con este correo.',
+        errors: { code: 'EMAIL_TAKEN', fields: null },
       });
 
       const userRows = await context.db.select({ id: users.id }).from(users);
@@ -146,8 +158,13 @@ describe('Autenticación', () => {
         displayName: 'A',
       }).expect(400);
 
-      expect(response.body.error).toBe('VALIDATION_ERROR');
-      expect(Object.keys(response.body.fields)).toEqual(
+      expect(response.body).toMatchObject({
+        status: 'error',
+        data: null,
+        message: 'La solicitud contiene datos inválidos.',
+        errors: { code: 'VALIDATION_ERROR' },
+      });
+      expect(Object.keys(response.body.errors.fields)).toEqual(
         expect.arrayContaining(['email', 'password', 'displayName']),
       );
 
@@ -161,7 +178,7 @@ describe('Autenticación', () => {
         password: 'a'.repeat(73),
       }).expect(400);
 
-      expect(response.body.fields.password).toBeDefined();
+      expect(response.body.errors.fields.password).toBeDefined();
       const userRows = await context.db.select({ id: users.id }).from(users);
       expect(userRows).toHaveLength(0);
     });
@@ -186,7 +203,7 @@ describe('Autenticación', () => {
         password: 'á'.repeat(40),
       }).expect(400);
 
-      expect(response.body.fields.password).toEqual([
+      expect(response.body.errors.fields.password).toEqual([
         'La contraseña no puede superar los 72 bytes.',
       ]);
     });
@@ -201,8 +218,11 @@ describe('Autenticación', () => {
         200,
       );
 
-      expect(response.body.user).toMatchObject({ email: 'ana.perez@example.com' });
-      expect(response.body).not.toHaveProperty('password');
+      expect(response.body).toMatchObject({
+        status: 'success',
+        message: 'Sesión iniciada correctamente',
+      });
+      expect(response.body.data.user).toMatchObject({ email: 'ana.perez@example.com' });
       sessionCookieOf(response);
 
       expect(await countSessions(context)).toBe(before + 1);
@@ -220,10 +240,11 @@ describe('Autenticación', () => {
 
       const response = await login(context, 'ana.perez@example.com', 'otra-clave-123').expect(401);
 
-      expect(response.body).toMatchObject({
-        statusCode: 401,
-        error: 'INVALID_CREDENTIALS',
+      expect(response.body).toEqual({
+        status: 'error',
+        data: null,
         message: 'Correo o contraseña incorrectos.',
+        errors: { code: 'INVALID_CREDENTIALS', fields: null },
       });
       expect(await countSessions(context)).toBe(before);
     });
@@ -249,19 +270,23 @@ describe('Autenticación', () => {
         .set('Cookie', cookie)
         .expect(200);
 
-      expect(response.body.user.email).toBe('ana.perez@example.com');
-      expect(response.body.workspace).toMatchObject({ role: 'OWNER' });
+      expect(response.body).toMatchObject({ status: 'success', message: 'Sesión activa' });
+      expect(response.body.data.user.email).toBe('ana.perez@example.com');
+      expect(response.body.data.workspace).toMatchObject({ role: 'OWNER' });
     });
 
     it('rechaza solicitudes sin cookie o con un token inválido', async () => {
-      await request(server(context)).get(`${API}/me`).expect(401);
+      const missing = await request(server(context)).get(`${API}/me`).expect(401);
+      expect(missing.body.errors.code).toBe('UNAUTHENTICATED');
+      expect(missing.body.data).toBeNull();
 
       const response = await request(server(context))
         .get(`${API}/me`)
         .set('Cookie', `${SESSION_COOKIE}=token-inexistente`)
         .expect(401);
 
-      expect(response.body.error).toBe('UNAUTHENTICATED');
+      expect(response.body.errors.code).toBe('UNAUTHENTICATED');
+      expect(response.body.message).toBe('La sesión no es válida o expiró.');
     });
   });
 
@@ -274,6 +299,9 @@ describe('Autenticación', () => {
         .post(`${API}/logout`)
         .set('Cookie', cookie)
         .expect(204);
+
+      // 204 sin cuerpo: el sobre solo aplica a respuestas con contenido.
+      expect(response.text).toBe('');
 
       const cleared = sessionSetCookie(response);
       expect(cleared).toContain('1970');
@@ -301,10 +329,11 @@ describe('Autenticación', () => {
           429,
         );
 
-        expect(blocked.body).toMatchObject({
-          statusCode: 429,
-          error: 'TOO_MANY_REQUESTS',
+        expect(blocked.body).toEqual({
+          status: 'error',
+          data: null,
           message: 'Demasiadas solicitudes. Espera un momento antes de reintentar.',
+          errors: { code: 'TOO_MANY_REQUESTS', fields: null },
         });
       } finally {
         await limited.close();

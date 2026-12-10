@@ -7,11 +7,11 @@ import { migrate } from 'drizzle-orm/postgres-js/migrator';
 import postgres from 'postgres';
 import { AppModule } from '../../src/app.module';
 import { configureApp } from '../../src/app.setup';
-import { AppConfig } from '../../src/config/app-config';
-import { type Env, validateEnv } from '../../src/config/env';
-import { type Database, DRIZZLE } from '../../src/database/database.module';
+import { AppConfig } from '../../src/shared/infrastructure/config/app-config';
+import { type Env, validateEnv } from '../../src/shared/infrastructure/config/env';
+import { type Database, DRIZZLE } from '../../src/shared/infrastructure/database/database.module';
 
-const MIGRATIONS_FOLDER = 'src/database/migrations';
+const MIGRATIONS_FOLDER = 'src/shared/infrastructure/database/migrations';
 
 let migrationsApplied = false;
 

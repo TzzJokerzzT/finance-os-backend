@@ -1,0 +1,109 @@
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Post,
+  Req,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import type { Response } from 'express';
+import { AppConfig } from '../../../../shared/infrastructure/config/app-config';
+import { RateLimitProfileDecorator } from '../../../../shared/presentation/http/decorators/rate-limit-profile.decorator';
+import { ResponseMessage } from '../../../../shared/presentation/http/envelope/response-message.decorator';
+import { ValibotValidationPipe } from '../../../../shared/presentation/http/pipes/valibot-validation.pipe';
+import type { SessionContext, SessionIdentity } from '../../application/dto/auth.dto';
+import { LoginUseCase } from '../../application/use-cases/login.use-case';
+import { LogoutUseCase } from '../../application/use-cases/logout.use-case';
+import { RegisterUserUseCase } from '../../application/use-cases/register-user.use-case';
+import { AUTH_MESSAGES } from './auth.messages';
+import {
+  type LoginRequest,
+  loginSchema,
+  type RegisterRequest,
+  registerSchema,
+} from './auth.request-schemas';
+import { CurrentIdentity } from './current-identity.decorator';
+import type { RequestWithIdentity } from './request-with-identity';
+import { SessionGuard } from './session.guard';
+import { clearSessionCookie, setSessionCookie } from './session-cookie';
+
+function sessionContextOf(request: RequestWithIdentity): SessionContext {
+  return {
+    userAgent: request.headers['user-agent'] ?? null,
+    ipAddress: request.ip ?? null,
+  };
+}
+
+@Controller('auth')
+export class AuthController {
+  constructor(
+    @Inject(RegisterUserUseCase) private readonly registerUser: RegisterUserUseCase,
+    @Inject(LoginUseCase) private readonly loginUser: LoginUseCase,
+    @Inject(LogoutUseCase) private readonly logoutUser: LogoutUseCase,
+    @Inject(AppConfig) private readonly config: AppConfig,
+  ) {}
+
+  @Post('register')
+  @RateLimitProfileDecorator('register')
+  @ResponseMessage(AUTH_MESSAGES.registered)
+  @HttpCode(HttpStatus.CREATED)
+  async register(
+    @Body(new ValibotValidationPipe(registerSchema)) body: RegisterRequest,
+    @Req() request: RequestWithIdentity,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<SessionIdentity> {
+    const result = await this.registerUser.execute({
+      ...body,
+      ...sessionContextOf(request),
+    });
+
+    setSessionCookie(this.config, response, result.session);
+
+    return { user: result.user, workspace: result.workspace };
+  }
+
+  @Post('login')
+  @RateLimitProfileDecorator('auth')
+  @ResponseMessage(AUTH_MESSAGES.loggedIn)
+  @HttpCode(HttpStatus.OK)
+  async login(
+    @Body(new ValibotValidationPipe(loginSchema)) body: LoginRequest,
+    @Req() request: RequestWithIdentity,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<SessionIdentity> {
+    const result = await this.loginUser.execute({ ...body, ...sessionContextOf(request) });
+
+    setSessionCookie(this.config, response, result.session);
+
+    return { user: result.user, workspace: result.workspace };
+  }
+
+  @Post('logout')
+  @RateLimitProfileDecorator('auth')
+  @UseGuards(SessionGuard)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async logout(
+    @Req() request: RequestWithIdentity,
+    @Res({ passthrough: true }) response: Response,
+  ): Promise<void> {
+    const token = request.cookies?.[this.config.sessionCookieName];
+
+    if (token) {
+      await this.logoutUser.execute({ token });
+    }
+
+    clearSessionCookie(this.config, response);
+  }
+
+  @Get('me')
+  @RateLimitProfileDecorator('auth')
+  @UseGuards(SessionGuard)
+  @ResponseMessage(AUTH_MESSAGES.sessionActive)
+  me(@CurrentIdentity() identity: SessionIdentity): SessionIdentity {
+    return identity;
+  }
+}
