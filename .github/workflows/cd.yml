@@ -2,24 +2,69 @@ name: CD
 
 on:
   push:
-    branches: [production]
-  pull_request:
-    types: [opened, synchronize, reopened]
+    branches: [production, develop]
   workflow_dispatch:
 
-# Un despliegue a producción a la vez, sin cancelar el que está en curso.
+# Una migración por base a la vez, sin cancelar la que está en curso.
 concurrency:
-  group: cd-${{ github.ref }}
+  group: cd-migrate-${{ github.ref_name }}
   cancel-in-progress: false
 
 permissions:
   contents: read
-  pull-requests: write
 
+# Vercel despliega por su integración de Git; este workflow NO toca Vercel. Aquí solo se
+# migran las bases, cada una con su entorno de GitHub: la política de rama del entorno es la
+# que impide usar la base de producción desde otra rama.
 jobs:
-  migrate:
+  # Un workflow_dispatch desde otra rama no debe terminar en verde sin migrar nada.
+  check-ref:
+    name: Comprobar rama
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Fallar si la rama no tiene base asociada
+        run: |
+          case "${{ github.ref_name }}" in
+            develop|production) echo "rama ${{ github.ref_name }}: tiene base asociada" ;;
+            *) echo "::error::La rama '${{ github.ref_name }}' no tiene base asociada. Lanza el workflow desde develop o desde production."; exit 1 ;;
+          esac
+
+  migrate-development:
+    name: Migrar desarrollo
+    needs: check-ref
+    if: github.ref_name == 'develop'
+    runs-on: ubuntu-latest
+    environment: development
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Preparar Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+
+      - name: Instalar dependencias
+        run: bun install --frozen-lockfile
+
+      - name: Aplicar migraciones
+        env:
+          # Fuera de producción el código lee TEST_DIRECT_DATABASE_URL: el secreto se mapea aquí.
+          NODE_ENV: development
+          TEST_DIRECT_DATABASE_URL: ${{ secrets.DEVELOPMENT_DIRECT_DATABASE_URL }}
+        run: |
+          if [ -z "$TEST_DIRECT_DATABASE_URL" ]; then
+            echo "::error::Falta el secreto DEVELOPMENT_DIRECT_DATABASE_URL en el entorno development."
+            exit 1
+          fi
+          bun run db:migrate
+
+  migrate-production:
     name: Migrar producción
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: check-ref
+    if: github.ref_name == 'production'
     runs-on: ubuntu-latest
     environment: production
 
@@ -40,83 +85,9 @@ jobs:
           # Producción se declara explícitamente: sin NODE_ENV, db:migrate apunta a desarrollo.
           NODE_ENV: production
           DIRECT_DATABASE_URL: ${{ secrets.PRODUCTION_DIRECT_DATABASE_URL }}
-        run: bun run db:migrate
-
-  deploy:
-    name: Desplegar a producción
-    needs: migrate
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    environment: production
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Preparar Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-
-      - name: Desplegar
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: bunx vercel@latest deploy --prod --yes
-
-  preview:
-    name: Vista previa
-    # Los secretos no llegan a las ramas de un fork; solo se despliega desde el repo.
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Preparar Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: 1.4.5
-
-      - name: Comprobar credenciales de Vercel
-        id: creds
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          if [ -z "$VERCEL_TOKEN" ] || [ -z "$VERCEL_ORG_ID" ] || [ -z "$VERCEL_PROJECT_ID" ]; then
-            echo "::warning::Faltan credenciales de Vercel (VERCEL_TOKEN, VERCEL_ORG_ID o VERCEL_PROJECT_ID): se omite la vista previa. Ver «Secretos necesarios» en el README."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+          if [ -z "$DIRECT_DATABASE_URL" ]; then
+            echo "::error::Falta el secreto PRODUCTION_DIRECT_DATABASE_URL en el entorno production."
+            exit 1
           fi
-
-      - name: Desplegar vista previa
-        id: deploy
-        if: steps.creds.outputs.ready == 'true'
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: |
-          url=$(bunx vercel@latest deploy --yes)
-          echo "url=$url" >> "$GITHUB_OUTPUT"
-
-      - name: Comentar la URL en el pull request
-        if: steps.deploy.outputs.url != ''
-        uses: actions/github-script@v7
-        env:
-          PREVIEW_URL: ${{ steps.deploy.outputs.url }}
-        with:
-          script: |
-            await github.rest.issues.createComment({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              issue_number: context.issue.number,
-              body: `Vista previa desplegada: ${process.env.PREVIEW_URL}`,
-            });
+          bun run db:migrate

@@ -122,17 +122,19 @@ empaqueta la aplicación como una sola Vercel Function y le inyecta `process.env
 eso no hay `vercel.json` ni wrapper `api/index.ts`: `src/main.ts` es el entrypoint.
 
 ```bash
-# 1. Variables de entorno en el proyecto de Vercel
-#    Project Settings > Environment Variables:
-#    DATABASE_URL, DIRECT_DATABASE_URL, DB_SSL=require, DB_POOL_MAX=1,
+# 1. Variables de entorno del proyecto en Vercel (Project Settings > Environment Variables).
+#    Se configuran por ámbito: Production con la base de producción, Preview con la de
+#    desarrollo. La aplicación solo necesita la cadena pooled:
+#    DATABASE_URL, DB_SSL=require, DB_POOL_MAX=1,
 #    CORS_ORIGIN, SESSION_COOKIE_NAME, SESSION_TTL_DAYS, BCRYPT_COST,
 #    THROTTLE_*, UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN
 
-# 2. Migraciones antes de desplegar (desde tu máquina o CI, nunca desde la función)
-DIRECT_DATABASE_URL="..." bun run db:migrate
+# 2. Migraciones: las aplica `cd.yml` en cada push, con el secreto directo de cada entorno.
+#    Nunca se ejecutan desde la función.
 
-# 3. Despliegue
-vercel deploy --prod
+# 3. Despliegue: automático al hacer push, porque `production` es la rama de producción del
+#    proyecto en Vercel. `vercel deploy --prod` solo hace falta para redesplegar a mano el
+#    mismo commit.
 ```
 
 `CORS_ORIGIN` debe ser el dominio exacto del frontend, sin barra final. La cookie se marca
@@ -142,13 +144,14 @@ por HTTPS (Vercel lo hace).
 ## Integración y despliegue continuos
 
 ```text
-pull request ──> CI (lint, tipos, migraciones, tests, build) ──> vista previa en Vercel
-push a production ──> CD: migrar producción ──> desplegar a producción
+pull request      ──> CI: lint, tipos, migraciones, tests, build   +   Vercel: vista previa
+push a develop    ──> CD: migrar la base de desarrollo               +   Vercel: Preview Deployment
+push a production ──> CD: migrar la base de producción   (en paralelo)   Vercel: Production Deployment
 ```
 
-Todo vive en `.github/workflows/`: `ci.yml` y `cd.yml`. La rama de producción de este
-repositorio es `production`, y los disparadores `push` de ambos workflows la nombran
-explícitamente (CI cubre también `develop`).
+Todo vive en `.github/workflows/`: `ci.yml` y `cd.yml`. **Vercel despliega** por su
+integración de Git; Actions verifica y migra, nada más. La rama de producción de este
+repositorio es `production`, y los disparadores `push` nombran las dos ramas reales.
 
 ### CI
 
@@ -169,74 +172,111 @@ existen solo durante el job.
 
 ### CD
 
-En push a `production` (o lanzado a mano):
+`cd.yml` **solo aplica migraciones**. El despliegue lo hace Vercel por su integración de Git,
+y el workflow no tiene ninguna credencial de Vercel: no puede desplegar ni por error.
 
-1. **Migrar producción** con `NODE_ENV=production bun run db:migrate`.
-2. **Desplegar a producción** con `vercel deploy --prod`, solo si la migración fue bien.
+| Push a | Job | Entorno de GitHub | Variable que lee el código |
+| --- | --- | --- | --- |
+| `develop` | Migrar desarrollo | `development` | `TEST_DIRECT_DATABASE_URL` |
+| `production` | Migrar producción | `production` | `DIRECT_DATABASE_URL` |
 
-En cada pull request del mismo repositorio se despliega además una **vista previa** y se
-comenta su URL en el PR. Los PR desde un fork no se despliegan porque GitHub no expone los
-secretos a esos flujos.
+**Consecuencia que hay que asumir:** Vercel despliega al recibir el push, en paralelo a la
+migración, así que durante segundos o minutos el código nuevo atiende contra el esquema
+viejo (o el viejo contra el nuevo, si la migración gana la carrera). Por eso las migraciones
+deben ser **compatibles hacia atrás**, con el patrón *expandir y contraer*: añadir columnas o
+tablas y dejar de usar las viejas en un despliegue, eliminarlas en el siguiente. Nunca
+renombrar ni borrar en el mismo despliegue que cambia el código.
+
+Para un cambio destructivo, el orden seguro es a mano y sin carrera:
+
+```bash
+gh workflow run cd.yml --ref production   # aplica la migración primero
+# con el esquema ya migrado y el código anterior aún compatible, fusionas a production
+```
+
+Cada job está atado a su rama por la *deployment branch policy* del entorno: uno que intente
+usar `production` desde otra rama no recibe el secreto y falla. `workflow_dispatch` permite
+relanzar a mano, pero solo desde la rama correcta.
+
+**Las migraciones deben ser compatibles hacia atrás.** Vercel despliega al recibir el push,
+en paralelo con la migración, así que durante segundos o minutos el código nuevo atiende
+contra el esquema viejo. Se resuelve con el patrón *expandir y contraer*: añadir columnas o
+tablas y dejar de usar las viejas en un despliegue, eliminarlas en el siguiente. Nunca
+renombrar ni borrar en el mismo despliegue que cambia el código.
 
 ### Secretos necesarios
 
-| Secreto | Dónde | Para qué |
-| --- | --- | --- |
-| `VERCEL_TOKEN` | Repositorio | Desplegar desde Actions. Se crea en Vercel → Account Settings → Tokens. |
-| `VERCEL_ORG_ID` | Repositorio | Identificar la cuenta u organización. Aparece en `.vercel/project.json` tras `vercel link`. |
-| `VERCEL_PROJECT_ID` | Repositorio | Identificar el proyecto. Igual que el anterior. |
-| `PRODUCTION_DIRECT_DATABASE_URL` | Entorno `production` | Migrar producción: conexión **directa** (puerto 5432), no la del pooler. |
+Todos son de **entorno**, y las dos cadenas de base de datos son **directas** (puerto 5432):
+las migraciones necesitan una sesión estable, y el pooler en modo *transaction* (6543) no la
+offrece.
 
-**Los tres de Vercel van a nivel de repositorio** porque la vista previa de los pull
-requests también los necesita. Si los guardas solo en el entorno `production`, ese job no
-los ve: la vista previa se omite con un aviso y el PR queda sin URL — no falla, pero
-tampoco despliega nada.
+| Secreto | Entorno | Rama permitida | Contenido |
+| --- | --- | --- | --- |
+| `DEVELOPMENT_DIRECT_DATABASE_URL` | `development` | `develop` | Conexión directa de la base de **desarrollo** |
+| `PRODUCTION_DIRECT_DATABASE_URL` | `production` | `production` | Conexión directa de la base de **producción** |
 
-**La cadena de la base de producción va en el entorno `production`**, nunca a nivel de
-repositorio: un job disparado por un pull request no debe poder leerla. Los jobs de
-producción declaran `environment: production`, así que puedes exigir aprobación manual
-antes de migrar y desplegar.
+**No hay secretos de Vercel en GitHub**: el despliegue es de Vercel y sus variables viven en
+su panel. Un secreto de entorno no queda atado a una rama por su nombre; lo que lo ata es la
+*deployment branch policy* de ese entorno.
+
+**Crea los entornos desde Settings → Environments**, que es donde se ven y se ajustan las
+reglas de protección. Si usas la CLI, hazlo solo sobre entornos **nuevos**: la API `PUT`
+reemplaza la configuración de protección completa, así que ejecutarla sobre uno que ya tiene
+aprobaciones o ramas permitidas las borra.
 
 ```bash
-# Secretos de repositorio (gh los pide por entrada estándar, no quedan en el historial)
-gh secret set VERCEL_TOKEN
-gh secret set VERCEL_ORG_ID
-gh secret set VERCEL_PROJECT_ID
-
-# Entorno de producción con su propio secreto
-gh api -X PUT repos/{owner}/{repo}/environments/production > /dev/null
-gh secret set PRODUCTION_DIRECT_DATABASE_URL --env production
+# Solo para un entorno que todavía no existe.
+gh api -X PUT repos/{owner}/{repo}/environments/development \
+  --input - <<'JSON'
+{ "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true } }
+JSON
+gh api -X POST repos/{owner}/{repo}/environments/development/deployment-branch-policies \
+  -f name=develop -f type=branch
+gh secret set DEVELOPMENT_DIRECT_DATABASE_URL --env development
 ```
 
-`gh api -X PUT` crea el entorno si no existe, pero si **ya existe reemplaza sus reglas de
-protección** (aprobaciones requeridas, ramas permitidas) por los valores por defecto del
-cuerpo vacío. Si ya tiene reglas, créalo desde Settings → Environments o vuelve a
-configurarlas después.
+Repite con `production` y la rama `production`.
 
-Si falta cualquiera de los tres secretos de Vercel, el job de vista previa no falla: emite
-un aviso y se omite. Los jobs de producción **sí fallan**: un despliegue que no ocurre en
-silencio es peor que un pipeline en rojo.
+Comprobación:
+
+```bash
+gh secret list --env development
+gh api repos/{owner}/{repo}/environments/production/deployment-branch-policies \
+  --jq '.branch_policies[].name'
+```
 
 ### Ámbitos de entorno en Vercel
 
-Vercel define `NODE_ENV=production` **también en las vistas previas**, y nuestra regla elige
-la base de datos por `NODE_ENV`. Por eso cada ámbito necesita su propia configuración:
+Vercel define `NODE_ENV=production` **también en las vistas previas**, pero la aplicación
+elige la cadena por **ámbito**, no por `NODE_ENV`: lo que decide qué base se usa es qué
+variable tiene cargada ese ámbito.
 
-| Ámbito de Vercel | Dónde corre | Qué configurar |
+| Ámbito de Vercel | Ramas | `DATABASE_URL` (pooled) |
 | --- | --- | --- |
-| Production | `production` | `DATABASE_URL` y `DIRECT_DATABASE_URL` de la base de **producción**. |
-| Preview | pull requests | `DATABASE_URL` y `DIRECT_DATABASE_URL` de la base de **desarrollo**. Si no, una vista previa escribiría en producción. |
-| Development | `vercel dev` | `TEST_DATABASE_URL` y `TEST_DIRECT_DATABASE_URL`, porque ahí `NODE_ENV=development`. |
+| Production | `production` | Base de **producción** |
+| Preview | `develop` y `feat/*` | Base de **desarrollo**. Si no, una vista previa escribiría en producción |
+| Development | `vercel dev` | `TEST_DATABASE_URL`, porque ahí `NODE_ENV=development` |
 
-### Evitar despliegues duplicados
+Las conexiones **directas** no van en Vercel: solo las usa la ruta de migraciones, que corre
+en GitHub. Una copia menos del credencial más potente.
 
-Si el proyecto de Vercel tiene conectado el repositorio de GitHub, Vercel desplegará por su
-cuenta **además** de `cd.yml`. Elige uno:
+Solo `production` genera un *Production Deployment*; para eso el proyecto debe tener
+`production` como **rama de producción** en Vercel. Todo lo demás es Preview y comparte el
+mismo juego de variables, así que la preview de una feature escribe en la base de
+desarrollo. Para una URL estable de `develop` existe el *branch domain* del proyecto.
 
-- Desactivar la integración de Git en Vercel y desplegar solo desde Actions (lo que hace este
-  repositorio), o
-- Quitar los jobs `deploy` y `preview` de `cd.yml` y dejar que Vercel despliegue, conservando
-  el job `migrate` porque las migraciones no las hace Vercel.
+### Quién despliega
+
+Vercel, por su integración de Git, y solo Vercel. `cd.yml` aplica migraciones y termina: no
+tiene credenciales de Vercel, así que no puede desplegar nada.
+
+- **Preview**: en cada push a `develop` y en cada PR, si la integración de Git del proyecto
+  está activa en Vercel.
+- **Production**: en cada push a `production`.
+
+El orden entre migración y despliegue **no lo controla el repositorio**: los dos corren en
+paralelo. Lo que lo hace inocuo es la regla de expandir y contraer de la sección anterior, y
+el procedimiento manual para los cambios destructivos.
 
 ### Qué cambia en serverless
 
@@ -379,7 +419,7 @@ Cada ámbito tiene sus propias variables y se configuran una vez en el panel:
 
 | Ámbito | `NODE_ENV` real | Variables |
 | --- | --- | --- |
-| Production | `production` | `DATABASE_URL` y `DIRECT_DATABASE_URL` de producción |
+| Production | `production` | `DATABASE_URL` de producción |
 | Preview | `production` | Las de **desarrollo**: una vista previa no debe escribir en producción |
 | Development | `development` | `TEST_DATABASE_URL` o `TEST_DIRECT_DATABASE_URL` |
 
