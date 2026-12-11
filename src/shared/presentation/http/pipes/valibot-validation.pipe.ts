@@ -1,7 +1,7 @@
 import { type ArgumentMetadata, Injectable, type PipeTransform } from '@nestjs/common';
 import * as v from 'valibot';
-import { AppException } from '../errors/app.exception';
-import { toFieldErrors } from '../valibot/issues';
+import { AppException } from '../errors/app.exception.js';
+import { toFieldErrors } from '../valibot/issues.js';
 
 /**
  * NestJS asume `class-validator`. Este pipe adapta valibot: recibe el esquema y

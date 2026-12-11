@@ -6,8 +6,8 @@ import {
   users,
   workspaceMembers,
   workspaces,
-} from '../src/shared/infrastructure/database/schema';
-import { createTestApp, type TestApp } from './helpers/test-app';
+} from '../src/shared/infrastructure/database/schema/index.js';
+import { createTestApp, type TestApp } from './helpers/test-app.js';
 
 const API = '/api/v1/auth';
 const SESSION_COOKIE = 'fos_session';

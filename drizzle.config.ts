@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { defineConfig } from 'drizzle-kit';
-import { resolveMigrationUrl } from './src/shared/infrastructure/database/connection-target';
+import { resolveMigrationUrl } from './src/shared/infrastructure/database/connection-target.js';
 
 const fallbackUrl = 'postgres://finance_os:finance_os_dev@localhost:5432/finance_os';
 

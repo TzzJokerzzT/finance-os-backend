@@ -7,10 +7,10 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { DomainError } from '../../../domain/domain-error';
-import { AppException } from '../errors/app.exception';
-import { errorBody } from './api-envelope';
-import { codeForStatus, describeDomainError } from './http-error.mapper';
+import { DomainError } from '../../../domain/domain-error.js';
+import { AppException } from '../errors/app.exception.js';
+import { errorBody } from './api-envelope.js';
+import { codeForStatus, describeDomainError } from './http-error.mapper.js';
 
 const RATE_LIMIT_MESSAGE = 'Demasiadas solicitudes. Espera un momento antes de reintentar.';
 const UNEXPECTED_MESSAGE = 'Ocurrió un error interno. Intenta de nuevo más tarde.';

@@ -4,10 +4,10 @@ import {
   RATE_LIMIT_STORAGE,
   type RateLimitProfile,
   type RateLimitStorage,
-} from '../../../application/rate-limit';
-import { AppConfig } from '../../../infrastructure/config/app-config';
-import { RATE_LIMIT_PROFILE_KEY } from '../decorators/rate-limit-profile.decorator';
-import { AppException } from '../errors/app.exception';
+} from '../../../application/rate-limit.js';
+import { AppConfig } from '../../../infrastructure/config/app-config.js';
+import { RATE_LIMIT_PROFILE_KEY } from '../decorators/rate-limit-profile.decorator.js';
+import { AppException } from '../errors/app.exception.js';
 
 const RATE_LIMIT_MESSAGE = 'Demasiadas solicitudes. Espera un momento antes de reintentar.';
 

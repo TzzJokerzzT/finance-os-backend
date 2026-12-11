@@ -2,7 +2,7 @@ import * as v from 'valibot';
 import {
   PASSWORD_MAX_BYTES,
   PASSWORD_MIN_LENGTH,
-} from '../../domain/value-objects/password-policy';
+} from '../../domain/value-objects/password-policy.js';
 
 const EMAIL_MAX_LENGTH = 254;
 

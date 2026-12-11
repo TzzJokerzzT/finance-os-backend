@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateEnv } from '../src/shared/infrastructure/config/env';
+import { validateEnv } from '../src/shared/infrastructure/config/env.js';
 
 const PRODUCTION_URL = 'postgresql://prod:pass@prod-host:6543/db';
 const DEVELOPMENT_URL = 'postgresql://dev:pass@dev-host:6543/db';

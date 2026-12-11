@@ -11,25 +11,25 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { AppConfig } from '../../../../shared/infrastructure/config/app-config';
-import { RateLimitProfileDecorator } from '../../../../shared/presentation/http/decorators/rate-limit-profile.decorator';
-import { ResponseMessage } from '../../../../shared/presentation/http/envelope/response-message.decorator';
-import { ValibotValidationPipe } from '../../../../shared/presentation/http/pipes/valibot-validation.pipe';
-import type { SessionContext, SessionIdentity } from '../../application/dto/auth.dto';
-import { LoginUseCase } from '../../application/use-cases/login.use-case';
-import { LogoutUseCase } from '../../application/use-cases/logout.use-case';
-import { RegisterUserUseCase } from '../../application/use-cases/register-user.use-case';
-import { AUTH_MESSAGES } from './auth.messages';
+import { AppConfig } from '../../../../shared/infrastructure/config/app-config.js';
+import { RateLimitProfileDecorator } from '../../../../shared/presentation/http/decorators/rate-limit-profile.decorator.js';
+import { ResponseMessage } from '../../../../shared/presentation/http/envelope/response-message.decorator.js';
+import { ValibotValidationPipe } from '../../../../shared/presentation/http/pipes/valibot-validation.pipe.js';
+import type { SessionContext, SessionIdentity } from '../../application/dto/auth.dto.js';
+import { LoginUseCase } from '../../application/use-cases/login.use-case.js';
+import { LogoutUseCase } from '../../application/use-cases/logout.use-case.js';
+import { RegisterUserUseCase } from '../../application/use-cases/register-user.use-case.js';
+import { AUTH_MESSAGES } from './auth.messages.js';
 import {
   type LoginRequest,
   loginSchema,
   type RegisterRequest,
   registerSchema,
-} from './auth.request-schemas';
-import { CurrentIdentity } from './current-identity.decorator';
-import type { RequestWithIdentity } from './request-with-identity';
-import { SessionGuard } from './session.guard';
-import { clearSessionCookie, setSessionCookie } from './session-cookie';
+} from './auth.request-schemas.js';
+import { CurrentIdentity } from './current-identity.decorator.js';
+import type { RequestWithIdentity } from './request-with-identity.js';
+import { SessionGuard } from './session.guard.js';
+import { clearSessionCookie, setSessionCookie } from './session-cookie.js';
 
 function currentSessionToken(request: RequestWithIdentity, cookieName: string): string | null {
   return request.cookies?.[cookieName] ?? null;

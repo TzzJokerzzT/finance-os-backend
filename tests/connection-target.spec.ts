@@ -3,7 +3,7 @@ import {
   isProduction,
   resolveDatabaseUrl,
   resolveMigrationUrl,
-} from '../src/shared/infrastructure/database/connection-target';
+} from '../src/shared/infrastructure/database/connection-target.js';
 
 const PROD = 'postgresql://prod-host:6543/db';
 const PROD_DIRECT = 'postgresql://prod-host:5432/db';

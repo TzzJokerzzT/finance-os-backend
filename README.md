@@ -20,6 +20,7 @@ Docker en ningún entorno.
 | Gestor de paquetes | Bun |
 | Lenguaje | TypeScript 5.9 en modo `strict`, con decoradores |
 | Framework | NestJS 12 (adaptador Express) |
+| Módulos | ESM nativo: `"type": "module"` en `package.json` y `module: NodeNext` en `tsconfig.json` |
 | Arquitectura | Clean Architecture por módulo: dominio, aplicación, infraestructura, presentación |
 | Validación | valibot 1.6 |
 | ORM | Drizzle ORM + drizzle-kit (Prisma está prohibido) |
@@ -142,15 +143,16 @@ por HTTPS (Vercel lo hace).
 
 ```text
 pull request ──> CI (lint, tipos, migraciones, tests, build) ──> vista previa en Vercel
-push a main  ──> CD: migrar producción ──> desplegar a producción
+push a production ──> CD: migrar producción ──> desplegar a producción
 ```
 
-Todo vive en `.github/workflows/`: `ci.yml` y `cd.yml`. Los workflows asumen que la rama de
-producción se llama `main`; si tu rama principal es otra, cámbiala en el disparador `push`.
+Todo vive en `.github/workflows/`: `ci.yml` y `cd.yml`. La rama de producción de este
+repositorio es `production`, y los disparadores `push` de ambos workflows la nombran
+explícitamente (CI cubre también `develop`).
 
 ### CI
 
-Se ejecuta en cada `pull_request` y en cada push a `main`:
+Se ejecuta en cada `pull_request` y en cada push a `production` o `develop`:
 
 | Paso | Comando |
 | --- | --- |
@@ -167,7 +169,7 @@ existen solo durante el job.
 
 ### CD
 
-En push a `main` (o lanzado a mano):
+En push a `production` (o lanzado a mano):
 
 1. **Migrar producción** con `NODE_ENV=production bun run db:migrate`.
 2. **Desplegar a producción** con `vercel deploy --prod`, solo si la migración fue bien.
@@ -178,15 +180,42 @@ secretos a esos flujos.
 
 ### Secretos necesarios
 
-| Secreto | Para qué |
-| --- | --- |
-| `VERCEL_TOKEN` | Desplegar desde Actions. Se crea en Vercel → Account Settings → Tokens. |
-| `VERCEL_ORG_ID` | Identificar la cuenta u organización. Aparece en `.vercel/project.json` tras `vercel link`. |
-| `VERCEL_PROJECT_ID` | Identificar el proyecto. Igual que el anterior. |
-| `PRODUCTION_DIRECT_DATABASE_URL` | Migrar producción: conexión **directa** (puerto 5432), no la del pooler. |
+| Secreto | Dónde | Para qué |
+| --- | --- | --- |
+| `VERCEL_TOKEN` | Repositorio | Desplegar desde Actions. Se crea en Vercel → Account Settings → Tokens. |
+| `VERCEL_ORG_ID` | Repositorio | Identificar la cuenta u organización. Aparece en `.vercel/project.json` tras `vercel link`. |
+| `VERCEL_PROJECT_ID` | Repositorio | Identificar el proyecto. Igual que el anterior. |
+| `PRODUCTION_DIRECT_DATABASE_URL` | Entorno `production` | Migrar producción: conexión **directa** (puerto 5432), no la del pooler. |
 
-Los dos jobs de producción usan el entorno `production` de GitHub, así que puedes exigir
-aprobación manual antes de desplegar.
+**Los tres de Vercel van a nivel de repositorio** porque la vista previa de los pull
+requests también los necesita. Si los guardas solo en el entorno `production`, ese job no
+los ve: la vista previa se omite con un aviso y el PR queda sin URL — no falla, pero
+tampoco despliega nada.
+
+**La cadena de la base de producción va en el entorno `production`**, nunca a nivel de
+repositorio: un job disparado por un pull request no debe poder leerla. Los jobs de
+producción declaran `environment: production`, así que puedes exigir aprobación manual
+antes de migrar y desplegar.
+
+```bash
+# Secretos de repositorio (gh los pide por entrada estándar, no quedan en el historial)
+gh secret set VERCEL_TOKEN
+gh secret set VERCEL_ORG_ID
+gh secret set VERCEL_PROJECT_ID
+
+# Entorno de producción con su propio secreto
+gh api -X PUT repos/{owner}/{repo}/environments/production > /dev/null
+gh secret set PRODUCTION_DIRECT_DATABASE_URL --env production
+```
+
+`gh api -X PUT` crea el entorno si no existe, pero si **ya existe reemplaza sus reglas de
+protección** (aprobaciones requeridas, ramas permitidas) por los valores por defecto del
+cuerpo vacío. Si ya tiene reglas, créalo desde Settings → Environments o vuelve a
+configurarlas después.
+
+Si falta cualquiera de los tres secretos de Vercel, el job de vista previa no falla: emite
+un aviso y se omite. Los jobs de producción **sí fallan**: un despliegue que no ocurre en
+silencio es peor que un pipeline en rojo.
 
 ### Ámbitos de entorno en Vercel
 
@@ -195,7 +224,7 @@ la base de datos por `NODE_ENV`. Por eso cada ámbito necesita su propia configu
 
 | Ámbito de Vercel | Dónde corre | Qué configurar |
 | --- | --- | --- |
-| Production | `main` | `DATABASE_URL` y `DIRECT_DATABASE_URL` de la base de **producción**. |
+| Production | `production` | `DATABASE_URL` y `DIRECT_DATABASE_URL` de la base de **producción**. |
 | Preview | pull requests | `DATABASE_URL` y `DIRECT_DATABASE_URL` de la base de **desarrollo**. Si no, una vista previa escribiría en producción. |
 | Development | `vercel dev` | `TEST_DATABASE_URL` y `TEST_DIRECT_DATABASE_URL`, porque ahí `NODE_ENV=development`. |
 
@@ -213,6 +242,7 @@ cuenta **además** de `cd.yml`. Elige uno:
 
 | Tema | Decisión y motivo |
 | --- | --- |
+| Formato de módulo | NestJS 12 es ESM puro: ya no publica CommonJS. El proyecto compila con `"type": "module"` y `module: NodeNext`, y todo import relativo lleva su `.js`. Si se compila a CommonJS, Vercel falla al cargar la función con `ERR_REQUIRE_ESM` antes de que Nest arranque. |
 | Conexiones | `DB_POOL_MAX=1` por instancia y cadena *pooled*. El pooler multiplexa; el pool local solo cubre la concurrencia de una instancia. |
 | Prepared statements | `prepare: false` obligatorio: los poolers en modo transacción rechazan los prepared statements de `postgres.js` con `prepared statement "s0" already exists`. |
 | Rate limiting | Un contador en memoria cuenta por instancia y se reinicia en cada cold start. Con Upstash los límites son compartidos, y en producción el arranque falla si falta. |
@@ -312,6 +342,37 @@ pasa a `Secure`, así que sobre `http://` el navegador la descarta: usa `curl` o
 NODE_ENV=production DATABASE_URL="postgresql://.../postgres"   UPSTASH_REDIS_REST_URL="https://...upstash.io" UPSTASH_REDIS_REST_TOKEN="..."   bun run start:prod
 ```
 
+## Cuando algo falla en el despliegue
+
+`bun run doctor` revisa en orden lo que un 500 esconde y dice cuál es. Sin argumentos usa
+el entorno local; para revisar producción se ejecuta con la configuración de producción:
+
+```bash
+bun run doctor
+
+NODE_ENV=production \
+  DIRECT_DATABASE_URL="postgresql://...:5432/postgres" \
+  DATABASE_URL="postgresql://...:6543/postgres" \
+  UPSTASH_REDIS_REST_URL="https://....upstash.io" UPSTASH_REDIS_REST_TOKEN="..." \
+  bun run doctor
+```
+
+Comprueba configuración, conexión, columnas del esquema, carga de bcrypt y respuesta de
+Upstash, y termina con código distinto de cero si algo falla.
+
+Un 500 en producción suele ser una de estas dos cosas, y se distinguen en un segundo:
+
+| Síntoma | Causa | Arreglo |
+| --- | --- | --- |
+| `ERR_REQUIRE_ESM` al invocar cualquier ruta: el log nombra `@nestjs/common/index.js` | La función se cargó como CommonJS contra un paquete que solo existe como ESM | El proyecto debe seguir en ESM: `"type": "module"` en `package.json` y `module: NodeNext` en `tsconfig.json`, con `.js` en los imports relativos |
+| El build falla con `[NODE_TYPESCRIPT_ERROR] ... TS2349 ... helmet/index ... has no call signatures` | El chequeo de tipos del builder de Vercel resuelve la variante CommonJS de las declaraciones duales de `helmet` y ve el módulo como no invocable; tu `tsc` resuelve la variante ESM y no lo detecta | `src/app.setup.ts` fija la firma del middleware en un solo punto. La salida fácil — saltar el chequeo de tipos con `buildCommand` — apaga el control para todo el proyecto; no se usa |
+| `register` y `login` dan 500, pero `GET /auth/me` responde 401 | La base de producción no tiene esquema: `/auth/me` sin cookie falla antes de tocar la base | `NODE_ENV=production bun run db:migrate` |
+| Todo da 500, incluido `GET /auth/me` | El arranque falla: falta alguna variable en el ámbito de Vercel | Leer los Runtime Logs y completar las variables |
+
+El error real está en Vercel → Deployments → Functions → Runtime Logs. El filtro de errores
+registra el stack completo en el log y devuelve al cliente un mensaje genérico, así que la
+respuesta del 500 no dice la causa, pero el log sí.
+
 ### En Vercel
 
 Cada ámbito tiene sus propias variables y se configuran una vez en el panel:
@@ -371,6 +432,7 @@ contadores compartidos el rate limiting de `/auth` deja de proteger de verdad.
 | `bun run db:generate` | Genera una migración desde el esquema Drizzle. |
 | `bun run db:migrate` | Aplica las migraciones contra `DIRECT_DATABASE_URL`. |
 | `bun run db:studio` | Drizzle Studio. |
+| `bun run doctor` | Diagnóstico del despliegue: entorno, base de datos, esquema, bcrypt y Upstash. |
 
 ## Contrato de respuesta
 

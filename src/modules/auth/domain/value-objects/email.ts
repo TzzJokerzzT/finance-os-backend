@@ -1,4 +1,4 @@
-import { InvalidEmailError } from '../errors/auth.errors';
+import { InvalidEmailError } from '../errors/auth.errors.js';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_LENGTH = 254;

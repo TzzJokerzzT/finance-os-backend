@@ -1,9 +1,9 @@
 import 'reflect-metadata';
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
-import { API_PREFIX, configureApp } from './app.setup';
-import { AppConfig } from './shared/infrastructure/config/app-config';
+import { AppModule } from './app.module.js';
+import { API_PREFIX, configureApp } from './app.setup.js';
+import { AppConfig } from './shared/infrastructure/config/app-config.js';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);

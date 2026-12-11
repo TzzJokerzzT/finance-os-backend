@@ -1,6 +1,6 @@
-import type { User } from '../entities/user';
-import type { Workspace } from '../entities/workspace';
-import type { Email } from '../value-objects/email';
+import type { User } from '../entities/user.js';
+import type { Workspace } from '../entities/workspace.js';
+import type { Email } from '../value-objects/email.js';
 
 export interface CreatedOwnerAccount {
   user: User;

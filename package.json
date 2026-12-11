@@ -2,6 +2,7 @@
   "name": "finance-os-backend",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "FinanceOS backend API",
   "license": "UNLICENSED",
   "engines": {
@@ -19,7 +20,8 @@
     "test:watch": "vitest",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "doctor": "tsx scripts/doctor.ts"
   },
   "dependencies": {
     "@nestjs/common": "^12.6.3",

@@ -1,4 +1,4 @@
-import type { Session, SessionRevocationReason } from '../entities/session';
+import type { Session, SessionRevocationReason } from '../entities/session.js';
 
 export interface SessionRepository {
   create(session: Session): Promise<void>;
