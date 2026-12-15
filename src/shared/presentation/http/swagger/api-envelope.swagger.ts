@@ -1,0 +1,101 @@
+import {
+  ApiTooManyRequestsResponse,
+  type ExamplesObject,
+  type SchemaObject,
+} from '@nestjs/swagger';
+import { type ApiErrorBody, errorBody } from '../envelope/api-envelope.js';
+
+export const apiErrorSchema: SchemaObject = {
+  type: 'object',
+  required: ['status', 'data', 'message', 'errors'],
+  properties: {
+    status: {
+      type: 'string',
+      enum: ['error'],
+      example: 'error',
+    },
+    data: {
+      type: 'object',
+      nullable: true,
+      example: null,
+    },
+    message: {
+      type: 'string',
+    },
+    errors: {
+      type: 'object',
+      required: ['code', 'fields'],
+      properties: {
+        code: {
+          type: 'string',
+        },
+        fields: {
+          type: 'object',
+          nullable: true,
+          additionalProperties: {
+            type: 'array',
+            items: { type: 'string' },
+          },
+        },
+      },
+    },
+  },
+};
+
+export function apiErrorExample(input: {
+  code: string;
+  message: string;
+  fields?: Record<string, string[]> | null;
+}): ApiErrorBody {
+  return errorBody(input.code, input.message, input.fields ?? null);
+}
+
+export function apiErrorResponseContent(examples: ExamplesObject) {
+  return {
+    'application/json': {
+      schema: apiErrorSchema,
+      examples,
+    },
+  };
+}
+
+export function apiSuccessEnvelopeSchema(
+  dataSchema: SchemaObject,
+  messageExample: string,
+  dataExample: Record<string, unknown>,
+): SchemaObject {
+  return {
+    type: 'object',
+    required: ['status', 'data', 'message'],
+    properties: {
+      status: {
+        type: 'string',
+        enum: ['success'],
+        example: 'success',
+      },
+      data: dataSchema,
+      message: {
+        type: 'string',
+        example: messageExample,
+      },
+    },
+    example: {
+      status: 'success',
+      data: dataExample,
+      message: messageExample,
+    },
+  };
+}
+
+export function ApiTooManyRequestsErrorResponse(): MethodDecorator & ClassDecorator {
+  return ApiTooManyRequestsResponse({
+    description: 'Límite de solicitudes excedido para el perfil de la ruta.',
+    schema: {
+      ...apiErrorSchema,
+      example: apiErrorExample({
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Demasiadas solicitudes. Espera un momento antes de reintentar.',
+      }),
+    },
+  });
+}

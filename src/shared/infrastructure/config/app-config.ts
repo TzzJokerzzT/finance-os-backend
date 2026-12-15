@@ -79,6 +79,21 @@ export class AppConfig {
     return this.isProduction;
   }
 
+  /** Swagger activo fuera de producción salvo que `SWAGGER_ENABLED` indique lo contrario. */
+  get swaggerEnabled(): boolean {
+    const explicit = this.config.get('SWAGGER_ENABLED', { infer: true });
+
+    if (explicit === 'true') {
+      return true;
+    }
+
+    if (explicit === 'false') {
+      return false;
+    }
+
+    return !this.isProduction;
+  }
+
   /** Cupo y ventana del perfil de rate limiting solicitado. */
   rateLimitFor(profile: RateLimitProfile): { limit: number; ttlMs: number } {
     const limits: Record<RateLimitProfile, number> = {

@@ -85,6 +85,8 @@ export const envSchema = v.object({
     ),
   ),
   UPSTASH_REDIS_REST_TOKEN: v.optional(v.pipe(v.string('Debe ser texto.'))),
+  /** Habilita Swagger UI en `/docs`. Por defecto activo fuera de producción; en Vercel Preview define `true`. */
+  SWAGGER_ENABLED: v.optional(v.picklist(['true', 'false', ''], 'Debe ser true o false.')),
 });
 
 export type Env = v.InferOutput<typeof envSchema>;

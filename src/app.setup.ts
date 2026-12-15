@@ -1,11 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import cookieParser from 'cookie-parser';
-import type { RequestHandler } from 'express';
+import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import helmetDefault from 'helmet';
 import { AppConfig } from './shared/infrastructure/config/app-config.js';
 import { ApiExceptionFilter } from './shared/presentation/http/envelope/api-exception.filter.js';
 import { ApiResponseInterceptor } from './shared/presentation/http/envelope/api-response.interceptor.js';
+import { DOCS_PATH, setupSwagger } from './shared/presentation/http/swagger/setup-swagger.js';
 
 export const API_PREFIX = 'api/v1';
 
@@ -24,19 +25,58 @@ const securityHeaders = helmetDefault as unknown as (
   options?: Record<string, unknown>,
 ) => RequestHandler;
 
+function buildDocsSecurityHeaders(isProduction: boolean): RequestHandler {
+  return securityHeaders({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        baseUri: ["'self'"],
+        fontSrc: ["'self'", 'https:', 'data:'],
+        formAction: ["'self'"],
+        frameAncestors: ["'self'"],
+        imgSrc: ["'self'", 'data:', 'https:'],
+        objectSrc: ["'none'"],
+        scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdnjs.cloudflare.com'],
+        scriptSrcAttr: ["'none'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://cdnjs.cloudflare.com'],
+        upgradeInsecureRequests: isProduction ? [] : null,
+      },
+    },
+  });
+}
+
+function isDocsUiRoute(path: string): boolean {
+  return path === `/${DOCS_PATH}` || path.startsWith(`/${DOCS_PATH}/`);
+}
+
 /**
  * Configuración compartida entre `main.ts` y la suite de integración, para que los
  * tests ejerciten exactamente el mismo pipeline HTTP que producción.
  */
 export function configureApp(app: INestApplication): void {
   const config = app.get(AppConfig);
+  const defaultSecurityHeaders = securityHeaders();
 
   // Detrás de un proxy (Vercel) el cliente real llega en X-Forwarded-For:
   // sin esto el rate limiting agruparía a todos los usuarios bajo una sola IP.
   app.getHttpAdapter().getInstance().set('trust proxy', 1);
 
   app.setGlobalPrefix(API_PREFIX);
-  app.use(securityHeaders());
+
+  if (config.swaggerEnabled) {
+    const docsSecurityHeaders = buildDocsSecurityHeaders(config.isProduction);
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      if (isDocsUiRoute(req.path)) {
+        docsSecurityHeaders(req, res, next);
+        return;
+      }
+
+      defaultSecurityHeaders(req, res, next);
+    });
+  } else {
+    app.use(defaultSecurityHeaders);
+  }
+
   app.use(cookieParser());
   app.enableCors({
     origin: config.corsOrigin,
@@ -49,4 +89,8 @@ export function configureApp(app: INestApplication): void {
   app.useGlobalInterceptors(new ApiResponseInterceptor(app.get(Reflector)));
   app.useGlobalFilters(new ApiExceptionFilter());
   app.enableShutdownHooks();
+
+  if (config.swaggerEnabled) {
+    setupSwagger(app, config);
+  }
 }
