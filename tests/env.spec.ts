@@ -89,4 +89,12 @@ describe('Validación del entorno', () => {
   it('permite desactivar SSL solo de forma explícita', () => {
     expect(validateEnv({ ...BASE, DB_SSL: 'disable' }).DB_SSL).toBe('disable');
   });
+
+  it('valida SWAGGER_ENABLED como true, false o vacío', () => {
+    expect(validateEnv(BASE).SWAGGER_ENABLED).toBeUndefined();
+    expect(validateEnv({ ...BASE, SWAGGER_ENABLED: 'true' }).SWAGGER_ENABLED).toBe('true');
+    expect(validateEnv({ ...BASE, SWAGGER_ENABLED: 'false' }).SWAGGER_ENABLED).toBe('false');
+    expect(validateEnv({ ...BASE, SWAGGER_ENABLED: '' }).SWAGGER_ENABLED).toBe('');
+    expect(() => validateEnv({ ...BASE, SWAGGER_ENABLED: 'yes' })).toThrow(/SWAGGER_ENABLED/);
+  });
 });
