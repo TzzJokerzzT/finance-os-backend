@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import { API_PREFIX, configureApp } from './app.setup.js';
 import { AppConfig } from './shared/infrastructure/config/app-config.js';
+import { DOCS_PATH } from './shared/presentation/http/swagger/setup-swagger.js';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
@@ -16,6 +17,13 @@ async function bootstrap(): Promise<void> {
     `FinanceOS API escuchando en http://localhost:${config.port}/${API_PREFIX}`,
     'Bootstrap',
   );
+
+  if (config.swaggerEnabled) {
+    Logger.log(
+      `Swagger UI disponible en http://localhost:${config.port}/${DOCS_PATH}`,
+      'Bootstrap',
+    );
+  }
 }
 
 bootstrap().catch((error: unknown) => {

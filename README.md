@@ -115,6 +115,17 @@ La plantilla de entorno se llama `env.example`, sin punto inicial, y se copia a 
 `.env` está en `.gitignore` y nunca se versiona. Los valores con `<...>` son plantillas: el
 arranque falla si no los reemplazas, para que nadie despliegue con una configuración falsa.
 
+## Documentación interactiva (Swagger)
+
+Con `SWAGGER_ENABLED` activo (por defecto fuera de `production`), la documentación OpenAPI queda disponible en:
+
+- **Swagger UI**: `/docs` (por ejemplo, `http://localhost:4000/docs` con `bun run dev` o `http://localhost:3000/docs` con `vercel dev`).
+- **Especificación OpenAPI JSON**: `/docs-json` (y YAML en `/docs-yaml`).
+
+En Vercel Preview (`develop`), define `SWAGGER_ENABLED=true` en las variables del entorno Preview si quieres exponer `/docs` en las vistas previas manteniendo `production` desactivado por defecto.
+
+Para probar los endpoints protegidos (`GET /api/v1/auth/me` y `POST /api/v1/auth/logout`) desde Swagger UI, ejecuta primero `POST /api/v1/auth/register` o `POST /api/v1/auth/login` con **Try it out**: el navegador guarda la cookie `HttpOnly` de sesión automáticamente y la envía en las peticiones siguientes.
+
 ## Despliegue en Vercel
 
 Vercel detecta NestJS sin configuración: busca un entrypoint llamado `src/main.ts`,

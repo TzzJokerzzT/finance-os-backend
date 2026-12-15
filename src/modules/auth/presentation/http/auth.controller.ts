@@ -10,6 +10,7 @@ import {
   Res,
   UseGuards,
 } from '@nestjs/common';
+import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AppConfig } from '../../../../shared/infrastructure/config/app-config.js';
 import { RateLimitProfileDecorator } from '../../../../shared/presentation/http/decorators/rate-limit-profile.decorator.js';
@@ -26,6 +27,7 @@ import {
   type RegisterRequest,
   registerSchema,
 } from './auth.request-schemas.js';
+import { ApiLoginDocs, ApiLogoutDocs, ApiMeDocs, ApiRegisterDocs } from './auth.swagger.js';
 import { CurrentIdentity } from './current-identity.decorator.js';
 import type { RequestWithIdentity } from './request-with-identity.js';
 import { SessionGuard } from './session.guard.js';
@@ -42,6 +44,7 @@ function sessionContextOf(request: RequestWithIdentity): SessionContext {
   };
 }
 
+@ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
   constructor(
@@ -52,6 +55,7 @@ export class AuthController {
   ) {}
 
   @Post('register')
+  @ApiRegisterDocs()
   @RateLimitProfileDecorator('register')
   @ResponseMessage(AUTH_MESSAGES.registered)
   @HttpCode(HttpStatus.CREATED)
@@ -72,6 +76,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @ApiLoginDocs()
   @RateLimitProfileDecorator('auth')
   @ResponseMessage(AUTH_MESSAGES.loggedIn)
   @HttpCode(HttpStatus.OK)
@@ -92,6 +97,7 @@ export class AuthController {
   }
 
   @Post('logout')
+  @ApiLogoutDocs()
   @RateLimitProfileDecorator('auth')
   @UseGuards(SessionGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
@@ -109,6 +115,7 @@ export class AuthController {
   }
 
   @Get('me')
+  @ApiMeDocs()
   @RateLimitProfileDecorator('auth')
   @UseGuards(SessionGuard)
   @ResponseMessage(AUTH_MESSAGES.sessionActive)
