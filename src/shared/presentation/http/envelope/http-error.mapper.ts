@@ -94,6 +94,72 @@ const DOMAIN_ERROR_CATALOG: Record<string, HttpErrorDescriptor> = {
     message:
       'El pago de tarjeta debe realizarse desde una cuenta de activo, no desde otra tarjeta.',
   },
+  BUDGET_NOT_FOUND: { status: 404, message: 'El presupuesto solicitado no existe.' },
+  BUDGET_OVERLAP: {
+    status: 409,
+    message: 'Ya existe un presupuesto activo para esta categoría en un periodo superpuesto.',
+  },
+  BUDGET_ALREADY_CONSUMED: {
+    status: 409,
+    message: 'No es posible modificar el monto límite de un presupuesto que ya tiene consumo.',
+  },
+  BUDGET_CATEGORY_INVALID: {
+    status: 400,
+    message: 'Los presupuestos solo pueden asociarse a una categoría de gastos activa.',
+  },
+  BUDGET_PERIOD_NOT_ENDED: {
+    status: 409,
+    message: 'Solo se puede cerrar y calcular rollover una vez finalizado el periodo.',
+  },
+  BUDGET_INVALID_CONFIG: {
+    status: 400,
+    message: 'La configuración del presupuesto no es válida.',
+  },
+  NOTIFICATION_NOT_FOUND: { status: 404, message: 'La notificación solicitada no existe.' },
+  DEBT_NOT_FOUND: { status: 404, message: 'La deuda solicitada no existe.' },
+  DEBT_INVALID_CONFIG: { status: 400, message: 'La configuración de la deuda no es válida.' },
+  DEBT_PAYMENT_EXCEEDS_PRINCIPAL: {
+    status: 409,
+    message: 'El abono a capital supera el capital pendiente de la deuda.',
+  },
+  DEBT_PAYMENT_BREAKDOWN_INVALID: {
+    status: 400,
+    message: 'El desglose de capital, interés, seguros y comisiones no es coherente.',
+  },
+  DEBT_NOT_ACTIVE: {
+    status: 409,
+    message: 'La deuda no está activa y no admite nuevos pagos.',
+  },
+  SAVINGS_GOAL_NOT_FOUND: { status: 404, message: 'La meta de ahorro solicitada no existe.' },
+  SAVINGS_GOAL_INVALID_CONFIG: {
+    status: 400,
+    message: 'La configuración de la meta de ahorro no es válida.',
+  },
+  GOAL_ALLOCATION_EXCEEDS_AVAILABLE: {
+    status: 409,
+    message: 'El monto asignado supera el saldo disponible sin comprometer en la cuenta.',
+  },
+  GOAL_WITHDRAWAL_EXCEEDS_ACCUMULATED: {
+    status: 409,
+    message: 'El monto a retirar supera el saldo acumulado en la meta de ahorro.',
+  },
+  GOAL_TRANSACTION_INVALID: {
+    status: 400,
+    message: 'La transacción asociada al aporte no es válida para esta meta de ahorro.',
+  },
+  RECURRING_RULE_NOT_FOUND: { status: 404, message: 'La regla recurrente solicitada no existe.' },
+  RECURRING_RULE_INVALID_CONFIG: {
+    status: 400,
+    message: 'La configuración de la regla recurrente no es válida.',
+  },
+  RECURRING_EXECUTION_NOT_FOUND: {
+    status: 404,
+    message: 'La ejecución pendiente solicitada no existe.',
+  },
+  RECURRING_EXECUTION_ALREADY_RESOLVED: {
+    status: 409,
+    message: 'La ejecución recurrente ya fue confirmada o descartada.',
+  },
 };
 
 export function describeDomainError(error: DomainError): HttpErrorDescriptor {

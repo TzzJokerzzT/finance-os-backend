@@ -28,6 +28,15 @@ const REQUIRED_COLUMNS: ReadonlyArray<readonly [table: string, column: string]> 
   ['transactions', 'reversal_of_id'],
   ['journal_entries', 'debit'],
   ['journal_entries', 'credit'],
+  ['budgets', 'limit_amount'],
+  ['budget_rollovers', 'carried_amount'],
+  ['notifications', 'dedupe_key'],
+  ['debts', 'annual_rate_bps'],
+  ['debt_payments', 'principal_amount'],
+  ['savings_goals', 'target_amount'],
+  ['goal_contributions', 'transaction_id'],
+  ['recurring_rules', 'next_occurrence_at'],
+  ['recurring_executions', 'execution_key'],
 ];
 
 /**
