@@ -1,7 +1,7 @@
 # Seguridad — slice de autenticación
 
-Alcance: autenticación, aislamiento por espacio de trabajo (tenencia), autorización RBAC (`OWNER`, `ADMIN`, `MEMBER`), preferencias base y auditoría.
-El resto de módulos del dominio (cuentas, transacciones, presupuestos, reportes) no existe todavía.
+Alcance: autenticación, aislamiento por espacio de trabajo (tenencia), autorización RBAC (`OWNER`, `ADMIN`, `MEMBER`), preferencias base, auditoría y motor financiero de partida doble (cuentas, categorías, transacciones, ajustes, tarjetas y saldos).
+El resto de módulos de planificación/analítica (presupuestos, deudas, metas, reportes) no existe todavía.
 
 ## Superficie expuesta
 
@@ -18,6 +18,25 @@ El resto de módulos del dominio (cuentas, transacciones, presupuestos, reportes
 | `GET /api/v1/workspaces/:workspaceId/permissions` | sesión + membresía + `workspace:read` | `global` |
 | `GET /api/v1/preferences` | sesión + `preferences:read` | `global` |
 | `PATCH /api/v1/preferences` | sesión + `preferences:update` | `global` |
+| `GET /api/v1/accounts` | sesión + `accounts:read` | `global` |
+| `POST /api/v1/accounts` | sesión + `accounts:write` | `global` |
+| `GET /api/v1/accounts/:id` | sesión + `accounts:read` | `global` |
+| `PATCH /api/v1/accounts/:id` | sesión + `accounts:write` | `global` |
+| `POST /api/v1/accounts/:id/adjust` | sesión + `accounts:write` | `global` |
+| `POST /api/v1/accounts/:id/credit-card/purchase` | sesión + `transactions:write` | `global` |
+| `POST /api/v1/accounts/:id/credit-card/payment` | sesión + `transactions:write` | `global` |
+| `GET /api/v1/categories` | sesión + `categories:read` | `global` |
+| `POST /api/v1/categories` | sesión + `categories:write` | `global` |
+| `PATCH /api/v1/categories/:id` | sesión + `categories:write` | `global` |
+| `GET /api/v1/transactions` | sesión + `transactions:read` | `global` |
+| `GET /api/v1/transactions/:id` | sesión + `transactions:read` | `global` |
+| `POST /api/v1/transactions` | sesión + `transactions:write` | `global` |
+| `PATCH /api/v1/transactions/:id` | sesión + `transactions:write` | `global` |
+| `DELETE /api/v1/transactions/:id` | sesión + `transactions:write` | `global` |
+| `POST /api/v1/transactions/:id/publish` | sesión + `transactions:write` | `global` |
+| `POST /api/v1/transactions/:id/reverse` | sesión + `transactions:reverse` | `global` |
+| `GET /api/v1/balances` | sesión + `accounts:read` | `global` |
+| `GET /api/v1/net-worth` | sesión + `accounts:read` | `global` |
 
 Las rutas sin perfil propio consumen el límite `global`.
 

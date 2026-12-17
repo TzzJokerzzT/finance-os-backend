@@ -57,18 +57,39 @@ describe('Swagger / OpenAPI', () => {
     });
 
     expect(Object.keys(document.paths).sort()).toEqual([
+      '/api/v1/accounts',
+      '/api/v1/accounts/{id}',
+      '/api/v1/accounts/{id}/adjust',
+      '/api/v1/accounts/{id}/credit-card/payment',
+      '/api/v1/accounts/{id}/credit-card/purchase',
       '/api/v1/auth/login',
       '/api/v1/auth/logout',
       '/api/v1/auth/me',
       '/api/v1/auth/register',
+      '/api/v1/balances',
+      '/api/v1/categories',
+      '/api/v1/categories/{id}',
+      '/api/v1/net-worth',
       '/api/v1/preferences',
+      '/api/v1/transactions',
+      '/api/v1/transactions/{id}',
+      '/api/v1/transactions/{id}/publish',
+      '/api/v1/transactions/{id}/reverse',
       '/api/v1/workspaces/current',
       '/api/v1/workspaces/{workspaceId}',
       '/api/v1/workspaces/{workspaceId}/members',
       '/api/v1/workspaces/{workspaceId}/permissions',
     ]);
 
-    expect(document.tags?.map((tag) => tag.name)).toEqual(['Auth', 'Workspaces', 'Preferences']);
+    expect(document.tags?.map((tag) => tag.name)).toEqual([
+      'Auth',
+      'Workspaces',
+      'Preferences',
+      'Accounts',
+      'Categories',
+      'Transactions',
+      'Balances',
+    ]);
 
     const registerOp = document.paths['/api/v1/auth/register']?.post;
     expect(registerOp).toBeDefined();
