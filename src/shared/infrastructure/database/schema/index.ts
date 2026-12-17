@@ -63,8 +63,21 @@ export type BudgetPeriodType = (typeof budgetPeriodType.enumValues)[number];
 export const budgetStatus = pgEnum('budget_status', ['ACTIVE', 'ARCHIVED']);
 export type BudgetStatus = (typeof budgetStatus.enumValues)[number];
 
-export const notificationType = pgEnum('notification_type', ['BUDGET_THRESHOLD']);
+export const notificationType = pgEnum('notification_type', [
+  'BUDGET_THRESHOLD',
+  'UPCOMING_INSTALLMENT',
+  'OVERDUE_DEBT',
+  'UNUSUAL_SPENDING',
+  'PENDING_SYNC',
+]);
 export type NotificationType = (typeof notificationType.enumValues)[number];
+
+export const notificationSeverity = pgEnum('notification_severity', [
+  'INFO',
+  'WARNING',
+  'CRITICAL',
+]);
+export type NotificationSeverity = (typeof notificationSeverity.enumValues)[number];
 
 export const debtType = pgEnum('debt_type', ['PERSONAL_LOAN', 'BANK_LOAN', 'CREDIT_CARD', 'OTHER']);
 export type DebtType = (typeof debtType.enumValues)[number];
@@ -529,16 +542,32 @@ export const notifications = pgTable(
       .references(() => workspaces.id, { onDelete: 'cascade' }),
     userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
     type: notificationType('type').notNull(),
+    severity: notificationSeverity('severity').notNull().default('WARNING'),
+    referenceType: text('reference_type'),
+    referenceId: text('reference_id'),
     dedupeKey: text('dedupe_key').notNull(),
     title: text('title').notNull(),
     message: text('message').notNull(),
     metadata: text('metadata'),
     readAt: timestamp('read_at', { withTimezone: true }),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     uniqueIndex('notifications_workspace_dedupe_unique').on(table.workspaceId, table.dedupeKey),
     index('notifications_workspace_read_index').on(table.workspaceId, table.readAt),
+    index('notifications_workspace_status_index').on(
+      table.workspaceId,
+      table.resolvedAt,
+      table.severity,
+      table.type,
+    ),
+    index('notifications_workspace_reference_index').on(
+      table.workspaceId,
+      table.referenceType,
+      table.referenceId,
+    ),
   ],
 );
 

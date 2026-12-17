@@ -60,6 +60,9 @@ describe('Matriz RBAC declarativa', () => {
       'budgets:read',
       'debts:read',
       'goals:read',
+      'analytics:read',
+      'notifications:read',
+      'notifications:write',
       'reports:export',
     ]);
 

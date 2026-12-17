@@ -1,9 +1,13 @@
 import type {
+  NotificationRecord,
+  NotificationSeverity,
+  NotificationType,
+} from '../../../notifications/domain/entities/notification.js';
+import type {
   BudgetPeriodType,
   BudgetRecord,
   BudgetRolloverRecord,
   BudgetStatus,
-  NotificationRecord,
 } from '../entities/budget.js';
 
 export interface CreateBudgetInput {
@@ -36,7 +40,10 @@ export interface UpdateBudgetInput {
 export interface UpsertNotificationInput {
   workspaceId: string;
   userId?: string | null;
-  type: 'BUDGET_THRESHOLD';
+  type: NotificationType;
+  severity: NotificationSeverity;
+  referenceType?: string | null;
+  referenceId?: string | null;
   dedupeKey: string;
   title: string;
   message: string;
@@ -93,17 +100,6 @@ export interface BudgetRepository {
   update(input: UpdateBudgetInput): Promise<BudgetRecord | null>;
 
   upsertNotification(input: UpsertNotificationInput): Promise<NotificationRecord>;
-
-  listNotifications(input: {
-    workspaceId: string;
-    unreadOnly?: boolean;
-  }): Promise<NotificationRecord[]>;
-
-  markNotificationRead(input: {
-    workspaceId: string;
-    notificationId: string;
-    readAt: Date;
-  }): Promise<NotificationRecord | null>;
 
   closePeriodAtomic(input: CloseBudgetPeriodInput): Promise<CloseBudgetPeriodResult>;
 }

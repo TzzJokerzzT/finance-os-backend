@@ -1,5 +1,6 @@
 import type { Clock } from '../../../../shared/application/ports/clock.port.js';
 import { bigintToSafeNumber } from '../../../../shared/domain/money.js';
+import type { NotificationSeverity } from '../../../notifications/domain/entities/notification.js';
 import type { BudgetRecord, BudgetStatus } from '../../domain/entities/budget.js';
 import { BudgetNotFoundError } from '../../domain/errors/budget.errors.js';
 import type { BudgetRepository } from '../../domain/ports/budget.repository.js';
@@ -36,10 +37,14 @@ export class GetBudgetProgressUseCase {
 
     for (const threshold of progress.triggeredThresholds) {
       const dedupeKey = `budget:${input.budget.id}:${threshold}`;
+      const severity: NotificationSeverity = threshold >= 100 ? 'CRITICAL' : 'WARNING';
       await this.budgets.upsertNotification({
         workspaceId: input.budget.workspaceId,
         userId: input.actorUserId ?? null,
         type: 'BUDGET_THRESHOLD',
+        severity,
+        referenceType: 'budget',
+        referenceId: input.budget.id,
         dedupeKey,
         title: `Presupuesto "${input.budget.name}" alcanzó el ${threshold}%`,
         message: `El consumo llegó al ${progress.usagePercent}% del límite disponible.`,

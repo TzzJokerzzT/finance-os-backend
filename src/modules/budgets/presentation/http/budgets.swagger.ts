@@ -137,21 +137,3 @@ export function ApiCloseExpiredPeriodsDocs(): MethodDecorator {
     ApiResponse({ status: 200, description: 'Presupuestos vencidos cerrados.' }),
   );
 }
-
-export function ApiListNotificationsDocs(): MethodDecorator {
-  return applyDecorators(
-    ApiProtectedE3Docs(),
-    ApiOperation({ summary: 'Listar alertas y notificaciones del workspace' }),
-    ApiQuery({ name: 'unreadOnly', required: false, type: Boolean }),
-    ApiResponse({ status: 200, description: 'Listado de notificaciones.' }),
-  );
-}
-
-export function ApiMarkNotificationReadDocs(): MethodDecorator {
-  return applyDecorators(
-    ApiProtectedE3Docs(),
-    ApiOperation({ summary: 'Marcar notificación como leída' }),
-    ApiParam({ name: 'id', type: String }),
-    ApiResponse({ status: 200, description: 'Notificación marcada como leída.' }),
-  );
-}

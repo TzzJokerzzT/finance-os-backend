@@ -53,11 +53,3 @@ export class BudgetInvalidConfigError extends DomainError {
     super(message);
   }
 }
-
-export class NotificationNotFoundError extends DomainError {
-  readonly code = 'NOTIFICATION_NOT_FOUND';
-
-  constructor(message = 'La notificación solicitada no existe.') {
-    super(message);
-  }
-}

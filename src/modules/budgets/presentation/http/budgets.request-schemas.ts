@@ -16,13 +16,6 @@ const isoDate = v.pipe(
   v.transform((value) => new Date(value)),
 );
 
-const optionalBooleanQuery = v.optional(
-  v.pipe(
-    v.picklist(['true', 'false'], 'Debe ser true o false.'),
-    v.transform((value) => value === 'true'),
-  ),
-);
-
 const budgetName = v.pipe(
   v.string('El nombre es obligatorio.'),
   v.trim(),
@@ -95,8 +88,3 @@ export const updateBudgetSchema = v.pipe(
   ),
 );
 export type UpdateBudgetRequest = v.InferOutput<typeof updateBudgetSchema>;
-
-export const listNotificationsQuerySchema = v.object({
-  unreadOnly: optionalBooleanQuery,
-});
-export type ListNotificationsQuery = v.InferOutput<typeof listNotificationsQuerySchema>;
