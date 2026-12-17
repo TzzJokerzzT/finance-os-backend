@@ -19,9 +19,13 @@ export function buildSwaggerDocument(app: INestApplication, config: AppConfig): 
     '- **Sin contenido** (`204`): sin cuerpo.',
     '- **Error** (`4xx`, `5xx`): `{ status: "error", data: null, message, errors: { code, fields } }`.',
     '',
+    '### Tenencia y autorización (RBAC)',
+    '- El espacio de trabajo activo y el rol (`OWNER`, `ADMIN`, `MEMBER`) se resuelven siempre en el servidor desde la sesión.',
+    '- Un acceso a un espacio ajeno, inexistente o con rol insuficiente responde siempre `403 FORBIDDEN` uniforme para evitar enumeración.',
+    '',
     '### Cómo probar endpoints protegidos en Swagger UI',
     `1. Ejecuta \`POST /api/v1/auth/register\` o \`POST /api/v1/auth/login\` usando **Try it out**.`,
-    `2. El navegador guarda automáticamente la cookie \`HttpOnly\` (\`${config.sessionCookieName}\`) y la envía en \`GET /api/v1/auth/me\` y \`POST /api/v1/auth/logout\`.`,
+    `2. El navegador guarda automáticamente la cookie \`HttpOnly\` (\`${config.sessionCookieName}\`) y la envía en los endpoints protegidos (\`/auth/me\`, \`/auth/logout\`, \`/workspaces/*\`, \`/preferences\`).`,
     '3. Los navegadores impiden fijar cookies `HttpOnly` manualmente desde el botón *Authorize*; autentícate siempre con `register` o `login`.',
   ].join('\n');
 
@@ -30,6 +34,8 @@ export function buildSwaggerDocument(app: INestApplication, config: AppConfig): 
     .setDescription(description)
     .setVersion('0.1.0')
     .addTag('Auth', 'Registro, inicio de sesión, cierre de sesión y consulta de la sesión actual.')
+    .addTag('Workspaces', 'Tenencia por espacio de trabajo, configuración y matriz RBAC.')
+    .addTag('Preferences', 'Preferencias base del usuario (moneda, zona horaria y tema).')
     .addCookieAuth(
       config.sessionCookieName,
       {

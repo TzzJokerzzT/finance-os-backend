@@ -49,7 +49,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
 
   const reset = async (): Promise<void> => {
     await db.execute(
-      sql`truncate table workspace_members, sessions, workspaces, users restart identity cascade`,
+      sql`truncate table audit_logs, user_preferences, workspace_members, sessions, workspaces, users restart identity cascade`,
     );
   };
 

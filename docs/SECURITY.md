@@ -1,16 +1,23 @@
 # Seguridad — slice de autenticación
 
-Alcance: registro, inicio de sesión, cierre de sesión y consulta de la sesión actual.
-El resto de módulos financieros no existe todavía.
+Alcance: autenticación, aislamiento por espacio de trabajo (tenencia), autorización RBAC (`OWNER`, `ADMIN`, `MEMBER`), preferencias base y auditoría.
+El resto de módulos del dominio (cuentas, transacciones, presupuestos, reportes) no existe todavía.
 
 ## Superficie expuesta
 
-| Ruta | Autenticación | Perfil de rate limiting |
+| Ruta | Autenticación / Permiso | Perfil de rate limiting |
 | --- | --- | --- |
 | `POST /api/v1/auth/register` | ninguna | `register` (5/min por defecto) |
 | `POST /api/v1/auth/login` | ninguna | `auth` (10/min por defecto) |
 | `POST /api/v1/auth/logout` | cookie de sesión | `auth` |
 | `GET /api/v1/auth/me` | cookie de sesión | `auth` |
+| `GET /api/v1/workspaces/current` | sesión + `workspace:read` | `global` |
+| `GET /api/v1/workspaces/:workspaceId` | sesión + membresía + `workspace:read` | `global` |
+| `PATCH /api/v1/workspaces/:workspaceId` | sesión + membresía + `workspace:update` | `global` |
+| `GET /api/v1/workspaces/:workspaceId/members` | sesión + membresía + `workspace:manage_members` | `global` |
+| `GET /api/v1/workspaces/:workspaceId/permissions` | sesión + membresía + `workspace:read` | `global` |
+| `GET /api/v1/preferences` | sesión + `preferences:read` | `global` |
+| `PATCH /api/v1/preferences` | sesión + `preferences:update` | `global` |
 
 Las rutas sin perfil propio consumen el límite `global`.
 
@@ -154,6 +161,23 @@ aplicación y por las migraciones.
 - CSRF: `SameSite=Lax` protege los POST de origen cruzado. No hay endpoints de escritura con
   efecto financiero todavía. Cuando existan, se añadirá verificación de origen y, si hace
   falta, token CSRF por sesión.
+
+### 11. Tenencia, RBAC y auditoría de accesos denegados
+
+- **Resolución server-side (`requireWorkspace`)**: el espacio activo y el rol se obtienen
+  siempre desde la base de datos a partir de `request.identity.user.id`. Los encabezados
+  (`x-workspace-id`), query params o cuerpos enviados por el cliente se ignoran; cuando una ruta
+  declara `:workspaceId`, se valida formato UUID y pertenencia explícita en `workspace_members`.
+- **Matriz declarativa RBAC (`src/shared/authz/permissions.ts`)**: define los permisos por rol
+  (`OWNER`, `ADMIN`, `MEMBER`) en un único punto y se aplica mediante `@Authorize(...)` y
+  `AuthorizationGuard`.
+- **Respuesta `403 FORBIDDEN` uniforme**: un espacio ajeno, un UUID inexistente, un parámetro
+  malformado o un rol insuficiente responden exactamente el mismo cuerpo (`403 FORBIDDEN`), sin
+  revelar existencia de otros workspaces ni su membresía.
+- **Auditoría (`audit_logs`)**: todo rechazo de `AuthorizationGuard` persiste un registro
+  append-only (`actor_user_id`, `workspace_id` solo cuando existe membresía verificada, `action`,
+  `resource`, `reason`, `ip_address`, `user_agent` truncado) sin correos, contraseñas, tokens ni
+  datos financieros.
 
 ## Pendientes conocidos
 

@@ -12,6 +12,9 @@ import {
 export const workspaceRole = pgEnum('workspace_role', ['OWNER', 'ADMIN', 'MEMBER']);
 export type WorkspaceRole = (typeof workspaceRole.enumValues)[number];
 
+export const themePreference = pgEnum('theme_preference', ['light', 'dark', 'system']);
+export type ThemePreference = (typeof themePreference.enumValues)[number];
+
 const auditColumns = {
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -80,7 +83,45 @@ export const workspaceMembers = pgTable(
   (table) => [
     primaryKey({ columns: [table.workspaceId, table.userId] }),
     index('workspace_members_user_id_index').on(table.userId),
+    index('workspace_members_workspace_id_index').on(table.workspaceId),
   ],
 );
 
-export const schema = { users, workspaces, sessions, workspaceMembers };
+export const userPreferences = pgTable('user_preferences', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  defaultCurrency: text('default_currency').notNull().default('COP'),
+  timezone: text('timezone').notNull().default('America/Bogota'),
+  theme: themePreference('theme').notNull().default('system'),
+  ...auditColumns,
+});
+
+export const auditLogs = pgTable(
+  'audit_logs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    workspaceId: uuid('workspace_id').references(() => workspaces.id, { onDelete: 'set null' }),
+    action: text('action').notNull(),
+    resource: text('resource').notNull(),
+    reason: text('reason').notNull(),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('audit_logs_actor_user_id_index').on(table.actorUserId),
+    index('audit_logs_workspace_id_index').on(table.workspaceId),
+    index('audit_logs_created_at_index').on(table.createdAt),
+  ],
+);
+
+export const schema = {
+  users,
+  workspaces,
+  sessions,
+  workspaceMembers,
+  userPreferences,
+  auditLogs,
+};

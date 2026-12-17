@@ -14,6 +14,12 @@ const REQUIRED_COLUMNS: ReadonlyArray<readonly [table: string, column: string]> 
   ['sessions', 'rotated_to_id'],
   ['workspaces', 'base_currency'],
   ['workspace_members', 'role'],
+  ['user_preferences', 'default_currency'],
+  ['user_preferences', 'timezone'],
+  ['user_preferences', 'theme'],
+  ['audit_logs', 'action'],
+  ['audit_logs', 'resource'],
+  ['audit_logs', 'reason'],
 ];
 
 /**
