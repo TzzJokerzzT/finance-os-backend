@@ -43,6 +43,14 @@ export function buildSwaggerDocument(app: INestApplication, config: AppConfig): 
       'Libro contable de partida doble: ingresos, gastos, transferencias, borradores y reversiones.',
     )
     .addTag('Balances', 'Saldos reconstruidos desde el libro y patrimonio neto histórico.')
+    .addTag('Budgets', 'Presupuestos por categoría, consumo real, proyección y rollover.')
+    .addTag('Notifications', 'Alertas idempotentes por umbrales de presupuesto.')
+    .addTag('Debts', 'Deudas, pagos desglosados, amortización exacta y simulación sin efectos.')
+    .addTag(
+      'Savings Goals',
+      'Metas de ahorro con aportes y retiros vinculados a movimientos reales.',
+    )
+    .addTag('Recurring Rules', 'Reglas recurrentes, zona horaria y borradores pendientes.')
     .addCookieAuth(
       config.sessionCookieName,
       {

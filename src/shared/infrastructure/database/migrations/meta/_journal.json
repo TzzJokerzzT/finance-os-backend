@@ -29,6 +29,13 @@
       "when": 1797463111159,
       "tag": "0003_financial_engine_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797488382259,
+      "tag": "0004_planning_debts_goals_recurring",
+      "breakpoints": true
     }
   ]
 }

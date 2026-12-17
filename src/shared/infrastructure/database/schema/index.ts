@@ -5,6 +5,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   pgEnum,
   pgTable,
   primaryKey,
@@ -50,9 +51,80 @@ export const transactionType = pgEnum('transaction_type', [
   'ADJUSTMENT',
   'CREDIT_CARD_PURCHASE',
   'CREDIT_CARD_PAYMENT',
+  'DEBT_PAYMENT',
+  'GOAL_ALLOCATION',
   'REVERSAL',
 ]);
 export type TransactionType = (typeof transactionType.enumValues)[number];
+
+export const budgetPeriodType = pgEnum('budget_period_type', ['MONTHLY', 'CUSTOM']);
+export type BudgetPeriodType = (typeof budgetPeriodType.enumValues)[number];
+
+export const budgetStatus = pgEnum('budget_status', ['ACTIVE', 'ARCHIVED']);
+export type BudgetStatus = (typeof budgetStatus.enumValues)[number];
+
+export const notificationType = pgEnum('notification_type', ['BUDGET_THRESHOLD']);
+export type NotificationType = (typeof notificationType.enumValues)[number];
+
+export const debtType = pgEnum('debt_type', ['PERSONAL_LOAN', 'BANK_LOAN', 'CREDIT_CARD', 'OTHER']);
+export type DebtType = (typeof debtType.enumValues)[number];
+
+export const interestMethod = pgEnum('interest_method', [
+  'FRENCH',
+  'GERMAN',
+  'SIMPLE',
+  'ZERO_INTEREST',
+]);
+export type InterestMethod = (typeof interestMethod.enumValues)[number];
+
+export const debtFrequency = pgEnum('debt_frequency', [
+  'WEEKLY',
+  'BIWEEKLY',
+  'MONTHLY',
+  'QUARTERLY',
+]);
+export type DebtFrequency = (typeof debtFrequency.enumValues)[number];
+
+export const debtStatus = pgEnum('debt_status', ['ACTIVE', 'PAID_OFF', 'CANCELLED']);
+export type DebtStatus = (typeof debtStatus.enumValues)[number];
+
+export const savingsGoalPriority = pgEnum('savings_goal_priority', ['LOW', 'MEDIUM', 'HIGH']);
+export type SavingsGoalPriority = (typeof savingsGoalPriority.enumValues)[number];
+
+export const savingsGoalStatus = pgEnum('savings_goal_status', [
+  'ACTIVE',
+  'COMPLETED',
+  'PAUSED',
+  'CANCELLED',
+]);
+export type SavingsGoalStatus = (typeof savingsGoalStatus.enumValues)[number];
+
+export const goalContributionKind = pgEnum('goal_contribution_kind', [
+  'CONTRIBUTION',
+  'WITHDRAWAL',
+]);
+export type GoalContributionKind = (typeof goalContributionKind.enumValues)[number];
+
+export const recurringFrequency = pgEnum('recurring_frequency', [
+  'DAILY',
+  'WEEKLY',
+  'BIWEEKLY',
+  'MONTHLY',
+  'QUARTERLY',
+  'YEARLY',
+  'CUSTOM',
+]);
+export type RecurringFrequency = (typeof recurringFrequency.enumValues)[number];
+
+export const recurringRuleStatus = pgEnum('recurring_rule_status', ['ACTIVE', 'PAUSED', 'ENDED']);
+export type RecurringRuleStatus = (typeof recurringRuleStatus.enumValues)[number];
+
+export const recurringExecutionStatus = pgEnum('recurring_execution_status', [
+  'PENDING',
+  'CONFIRMED',
+  'DISCARDED',
+]);
+export type RecurringExecutionStatus = (typeof recurringExecutionStatus.enumValues)[number];
 
 export const transactionStatus = pgEnum('transaction_status', ['DRAFT', 'POSTED']);
 export type TransactionStatus = (typeof transactionStatus.enumValues)[number];
@@ -382,6 +454,303 @@ export const journalEntries = pgTable(
   ],
 );
 
+export const budgets = pgTable(
+  'budgets',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    categoryId: uuid('category_id')
+      .notNull()
+      .references(() => categories.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
+    periodType: budgetPeriodType('period_type').notNull(),
+    startDate: timestamp('start_date', { withTimezone: true }).notNull(),
+    endDate: timestamp('end_date', { withTimezone: true }).notNull(),
+    limitAmount: bigint('limit_amount', { mode: 'bigint' }).notNull(),
+    currency: text('currency').notNull().default('COP'),
+    rolloverEnabled: boolean('rollover_enabled').notNull().default(false),
+    allowNegativeRollover: boolean('allow_negative_rollover').notNull().default(false),
+    rolloverAmount: bigint('rollover_amount', { mode: 'bigint' }).notNull().default(sql`0`),
+    alertThresholds: integer('alert_thresholds').array().notNull().default([70, 90, 100]),
+    status: budgetStatus('status').notNull().default('ACTIVE'),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    parentBudgetId: uuid('parent_budget_id').references((): AnyPgColumn => budgets.id, {
+      onDelete: 'set null',
+    }),
+    ...auditColumns,
+  },
+  (table) => [
+    index('budgets_workspace_category_period_index').on(
+      table.workspaceId,
+      table.categoryId,
+      table.startDate,
+      table.endDate,
+    ),
+    index('budgets_workspace_status_index').on(table.workspaceId, table.status),
+    check('budgets_limit_positive', sql`${table.limitAmount} > 0`),
+    check('budgets_date_range_valid', sql`${table.endDate} > ${table.startDate}`),
+  ],
+);
+
+export const budgetRollovers = pgTable(
+  'budget_rollovers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    sourceBudgetId: uuid('source_budget_id')
+      .notNull()
+      .references(() => budgets.id, { onDelete: 'cascade' }),
+    targetBudgetId: uuid('target_budget_id').references(() => budgets.id, {
+      onDelete: 'set null',
+    }),
+    periodStart: timestamp('period_start', { withTimezone: true }).notNull(),
+    periodEnd: timestamp('period_end', { withTimezone: true }).notNull(),
+    baseLimit: bigint('base_limit', { mode: 'bigint' }).notNull(),
+    spentAmount: bigint('spent_amount', { mode: 'bigint' }).notNull(),
+    carriedAmount: bigint('carried_amount', { mode: 'bigint' }).notNull(),
+    closedAt: timestamp('closed_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('budget_rollovers_source_unique').on(table.sourceBudgetId),
+    index('budget_rollovers_workspace_index').on(table.workspaceId),
+  ],
+);
+
+export const notifications = pgTable(
+  'notifications',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    type: notificationType('type').notNull(),
+    dedupeKey: text('dedupe_key').notNull(),
+    title: text('title').notNull(),
+    message: text('message').notNull(),
+    metadata: text('metadata'),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('notifications_workspace_dedupe_unique').on(table.workspaceId, table.dedupeKey),
+    index('notifications_workspace_read_index').on(table.workspaceId, table.readAt),
+  ],
+);
+
+export const debts = pgTable(
+  'debts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    ledgerAccountId: uuid('ledger_account_id')
+      .notNull()
+      .references(() => ledgerAccounts.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
+    creditor: text('creditor').notNull(),
+    type: debtType('type').notNull(),
+    currency: text('currency').notNull().default('COP'),
+    initialPrincipal: bigint('initial_principal', { mode: 'bigint' }).notNull(),
+    annualRateBps: integer('annual_rate_bps').notNull().default(0),
+    interestMethod: interestMethod('interest_method').notNull(),
+    installmentAmount: bigint('installment_amount', { mode: 'bigint' }),
+    frequency: debtFrequency('frequency').notNull().default('MONTHLY'),
+    totalInstallments: integer('total_installments').notNull(),
+    startDate: timestamp('start_date', { withTimezone: true }).notNull(),
+    nextDueDate: timestamp('next_due_date', { withTimezone: true }).notNull(),
+    status: debtStatus('status').notNull().default('ACTIVE'),
+    notes: text('notes'),
+    ...auditColumns,
+  },
+  (table) => [
+    index('debts_workspace_status_index').on(table.workspaceId, table.status),
+    check('debts_initial_principal_positive', sql`${table.initialPrincipal} > 0`),
+    check('debts_annual_rate_bps_non_negative', sql`${table.annualRateBps} >= 0`),
+    check('debts_total_installments_positive', sql`${table.totalInstallments} > 0`),
+  ],
+);
+
+export const debtPayments = pgTable(
+  'debt_payments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    debtId: uuid('debt_id')
+      .notNull()
+      .references(() => debts.id, { onDelete: 'cascade' }),
+    transactionId: uuid('transaction_id')
+      .notNull()
+      .references(() => transactions.id, { onDelete: 'restrict' }),
+    sourceAccountId: uuid('source_account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'restrict' }),
+    totalAmount: bigint('total_amount', { mode: 'bigint' }).notNull(),
+    principalAmount: bigint('principal_amount', { mode: 'bigint' }).notNull().default(sql`0`),
+    interestAmount: bigint('interest_amount', { mode: 'bigint' }).notNull().default(sql`0`),
+    insuranceAmount: bigint('insurance_amount', { mode: 'bigint' }).notNull().default(sql`0`),
+    feesAmount: bigint('fees_amount', { mode: 'bigint' }).notNull().default(sql`0`),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    notes: text('notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('debt_payments_transaction_unique').on(table.transactionId),
+    index('debt_payments_debt_occurred_index').on(table.debtId, table.occurredAt),
+    check('debt_payments_total_positive', sql`${table.totalAmount} > 0`),
+    check(
+      'debt_payments_components_non_negative',
+      sql`${table.principalAmount} >= 0 and ${table.interestAmount} >= 0 and ${table.insuranceAmount} >= 0 and ${table.feesAmount} >= 0`,
+    ),
+    check(
+      'debt_payments_breakdown_sum_matches',
+      sql`${table.principalAmount} + ${table.interestAmount} + ${table.insuranceAmount} + ${table.feesAmount} = ${table.totalAmount}`,
+    ),
+  ],
+);
+
+export const savingsGoals = pgTable(
+  'savings_goals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'restrict' }),
+    ledgerAccountId: uuid('ledger_account_id')
+      .notNull()
+      .references(() => ledgerAccounts.id, { onDelete: 'restrict' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    targetAmount: bigint('target_amount', { mode: 'bigint' }).notNull(),
+    currency: text('currency').notNull().default('COP'),
+    targetDate: timestamp('target_date', { withTimezone: true }),
+    priority: savingsGoalPriority('priority').notNull().default('MEDIUM'),
+    status: savingsGoalStatus('status').notNull().default('ACTIVE'),
+    ...auditColumns,
+  },
+  (table) => [
+    index('savings_goals_workspace_status_index').on(table.workspaceId, table.status),
+    check('savings_goals_target_positive', sql`${table.targetAmount} > 0`),
+  ],
+);
+
+export const goalContributions = pgTable(
+  'goal_contributions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    goalId: uuid('goal_id')
+      .notNull()
+      .references(() => savingsGoals.id, { onDelete: 'cascade' }),
+    transactionId: uuid('transaction_id')
+      .notNull()
+      .references(() => transactions.id, { onDelete: 'restrict' }),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'restrict' }),
+    kind: goalContributionKind('kind').notNull(),
+    amount: bigint('amount', { mode: 'bigint' }).notNull(),
+    occurredAt: timestamp('occurred_at', { withTimezone: true }).notNull(),
+    notes: text('notes'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('goal_contributions_goal_occurred_index').on(table.goalId, table.occurredAt),
+    index('goal_contributions_workspace_account_index').on(table.workspaceId, table.accountId),
+    check('goal_contributions_amount_positive', sql`${table.amount} > 0`),
+  ],
+);
+
+export const recurringRules = pgTable(
+  'recurring_rules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    type: transactionType('type').notNull(),
+    accountId: uuid('account_id')
+      .notNull()
+      .references(() => accounts.id, { onDelete: 'restrict' }),
+    destinationAccountId: uuid('destination_account_id').references(() => accounts.id, {
+      onDelete: 'restrict',
+    }),
+    categoryId: uuid('category_id').references(() => categories.id, { onDelete: 'restrict' }),
+    amount: bigint('amount', { mode: 'bigint' }).notNull(),
+    currency: text('currency').notNull().default('COP'),
+    description: text('description').notNull(),
+    notes: text('notes'),
+    frequency: recurringFrequency('frequency').notNull(),
+    intervalDays: integer('interval_days'),
+    timezone: text('timezone').notNull().default('America/Bogota'),
+    startDate: timestamp('start_date', { withTimezone: true }).notNull(),
+    endDate: timestamp('end_date', { withTimezone: true }),
+    nextOccurrenceAt: timestamp('next_occurrence_at', { withTimezone: true }).notNull(),
+    status: recurringRuleStatus('status').notNull().default('ACTIVE'),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    ...auditColumns,
+  },
+  (table) => [
+    index('recurring_rules_workspace_status_next_index').on(
+      table.workspaceId,
+      table.status,
+      table.nextOccurrenceAt,
+    ),
+    check('recurring_rules_amount_positive', sql`${table.amount} > 0`),
+    check(
+      'recurring_rules_supported_types',
+      sql`${table.type} in ('INCOME', 'EXPENSE', 'TRANSFER')`,
+    ),
+    check(
+      'recurring_rules_transfer_destination',
+      sql`(${table.type} = 'TRANSFER' and ${table.destinationAccountId} is not null and ${table.destinationAccountId} <> ${table.accountId}) or (${table.type} <> 'TRANSFER' and ${table.destinationAccountId} is null)`,
+    ),
+  ],
+);
+
+export const recurringExecutions = pgTable(
+  'recurring_executions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    ruleId: uuid('rule_id')
+      .notNull()
+      .references(() => recurringRules.id, { onDelete: 'cascade' }),
+    executionKey: text('execution_key').notNull(),
+    scheduledFor: timestamp('scheduled_for', { withTimezone: true }).notNull(),
+    transactionId: uuid('transaction_id').references(() => transactions.id, {
+      onDelete: 'set null',
+    }),
+    status: recurringExecutionStatus('status').notNull().default('PENDING'),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('recurring_executions_workspace_key_unique').on(
+      table.workspaceId,
+      table.executionKey,
+    ),
+    index('recurring_executions_workspace_status_index').on(table.workspaceId, table.status),
+    index('recurring_executions_rule_scheduled_index').on(table.ruleId, table.scheduledFor),
+  ],
+);
+
 export const schema = {
   users,
   workspaces,
@@ -395,4 +764,13 @@ export const schema = {
   transactions,
   transactionTags,
   journalEntries,
+  budgets,
+  budgetRollovers,
+  notifications,
+  debts,
+  debtPayments,
+  savingsGoals,
+  goalContributions,
+  recurringRules,
+  recurringExecutions,
 };

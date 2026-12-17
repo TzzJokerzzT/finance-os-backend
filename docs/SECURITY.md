@@ -1,7 +1,7 @@
 # Seguridad — slice de autenticación
 
-Alcance: autenticación, aislamiento por espacio de trabajo (tenencia), autorización RBAC (`OWNER`, `ADMIN`, `MEMBER`), preferencias base, auditoría y motor financiero de partida doble (cuentas, categorías, transacciones, ajustes, tarjetas y saldos).
-El resto de módulos de planificación/analítica (presupuestos, deudas, metas, reportes) no existe todavía.
+Alcance: autenticación, aislamiento por espacio de trabajo (tenencia), autorización RBAC (`OWNER`, `ADMIN`, `MEMBER`), preferencias base, auditoría, motor financiero de partida doble (cuentas, categorías, transacciones, ajustes, tarjetas y saldos) y módulo de planificación (presupuestos, alertas, rollover, deudas, amortización, simulación, metas de ahorro y reglas recurrentes).
+El resto de módulos de analítica, reportes y sincronización offline (`E4`-`E6`) no existe todavía.
 
 ## Superficie expuesta
 
@@ -37,6 +37,39 @@ El resto de módulos de planificación/analítica (presupuestos, deudas, metas, 
 | `POST /api/v1/transactions/:id/reverse` | sesión + `transactions:reverse` | `global` |
 | `GET /api/v1/balances` | sesión + `accounts:read` | `global` |
 | `GET /api/v1/net-worth` | sesión + `accounts:read` | `global` |
+| `GET /api/v1/budgets` | sesión + `budgets:read` | `global` |
+| `POST /api/v1/budgets` | sesión + `budgets:write` | `global` |
+| `GET /api/v1/budgets/progress` | sesión + `budgets:read` | `global` |
+| `POST /api/v1/budgets/close-expired-periods` | sesión + `budgets:write` | `global` |
+| `GET /api/v1/budgets/:id` | sesión + `budgets:read` | `global` |
+| `PATCH /api/v1/budgets/:id` | sesión + `budgets:write` | `global` |
+| `GET /api/v1/budgets/:id/progress` | sesión + `budgets:read` | `global` |
+| `POST /api/v1/budgets/:id/close-period` | sesión + `budgets:write` | `global` |
+| `GET /api/v1/notifications` | sesión + `budgets:read` | `global` |
+| `PATCH /api/v1/notifications/:id/read` | sesión + `budgets:read` | `global` |
+| `GET /api/v1/debts` | sesión + `debts:read` | `global` |
+| `POST /api/v1/debts` | sesión + `debts:write` | `global` |
+| `GET /api/v1/debts/:id` | sesión + `debts:read` | `global` |
+| `PATCH /api/v1/debts/:id` | sesión + `debts:write` | `global` |
+| `GET /api/v1/debts/:id/payments` | sesión + `debts:read` | `global` |
+| `POST /api/v1/debts/:id/payments` | sesión + `debts:write` | `global` |
+| `GET /api/v1/debts/:id/amortization` | sesión + `debts:read` | `global` |
+| `POST /api/v1/debts/:id/simulate` | sesión + `debts:read` | `global` |
+| `GET /api/v1/savings-goals` | sesión + `goals:read` | `global` |
+| `POST /api/v1/savings-goals` | sesión + `goals:write` | `global` |
+| `GET /api/v1/savings-goals/:id` | sesión + `goals:read` | `global` |
+| `PATCH /api/v1/savings-goals/:id` | sesión + `goals:write` | `global` |
+| `GET /api/v1/savings-goals/:id/contributions` | sesión + `goals:read` | `global` |
+| `POST /api/v1/savings-goals/:id/contributions` | sesión + `goals:write` | `global` |
+| `POST /api/v1/savings-goals/:id/withdrawals` | sesión + `goals:write` | `global` |
+| `GET /api/v1/recurring-rules` | sesión + `transactions:read` | `global` |
+| `POST /api/v1/recurring-rules` | sesión + `transactions:write` | `global` |
+| `POST /api/v1/recurring-rules/generate-pending` | sesión + `transactions:write` | `global` |
+| `GET /api/v1/recurring-rules/:id` | sesión + `transactions:read` | `global` |
+| `PATCH /api/v1/recurring-rules/:id` | sesión + `transactions:write` | `global` |
+| `GET /api/v1/recurring-executions` | sesión + `transactions:read` | `global` |
+| `POST /api/v1/recurring-executions/:id/confirm` | sesión + `transactions:write` | `global` |
+| `POST /api/v1/recurring-executions/:id/discard` | sesión + `transactions:write` | `global` |
 
 Las rutas sin perfil propio consumen el límite `global`.
 
