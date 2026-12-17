@@ -20,6 +20,80 @@ const DOMAIN_ERROR_CATALOG: Record<string, HttpErrorDescriptor> = {
   INVALID_EMAIL: { status: 400, message: 'El correo no tiene un formato válido.' },
   WEAK_PASSWORD: { status: 400, message: 'La contraseña no cumple la política mínima.' },
   INVALID_DISPLAY_NAME: { status: 400, message: 'El nombre no tiene una longitud válida.' },
+  ACCOUNT_NAME_TAKEN: {
+    status: 409,
+    message: 'Ya existe una cuenta con ese nombre en el espacio.',
+  },
+  ACCOUNT_INACTIVE: { status: 409, message: 'La cuenta está inactiva y no admite operaciones.' },
+  ACCOUNT_FORBIDDEN: { status: 403, message: 'No tienes permisos para acceder a este recurso.' },
+  INVALID_ACCOUNT_CONFIG: { status: 400, message: 'La configuración de la cuenta no es válida.' },
+  INVALID_MONEY_AMOUNT: {
+    status: 400,
+    message: 'El monto debe ser un entero válido en unidades menores.',
+  },
+  CURRENCY_MISMATCH: {
+    status: 400,
+    message: 'Las monedas de las cuentas o categorías involucradas no coinciden.',
+  },
+  UNBALANCED_JOURNAL_ENTRIES: {
+    status: 400,
+    message: 'Los asientos contables no están balanceados.',
+  },
+  CATEGORY_NOT_FOUND: { status: 404, message: 'La categoría solicitada no existe.' },
+  CATEGORY_TYPE_MISMATCH: {
+    status: 400,
+    message: 'El tipo de la categoría no coincide con la operación o su categoría padre.',
+  },
+  CATEGORY_CYCLE_DETECTED: {
+    status: 400,
+    message: 'La jerarquía de categorías no puede formar un ciclo.',
+  },
+  CATEGORY_INACTIVE: {
+    status: 409,
+    message: 'La categoría está inactiva y no puede usarse en movimientos nuevos.',
+  },
+  CATEGORY_NAME_TAKEN: {
+    status: 409,
+    message: 'Ya existe una categoría con ese nombre en el mismo nivel y tipo.',
+  },
+  SAME_ACCOUNT_TRANSFER: {
+    status: 400,
+    message: 'La cuenta de origen y la de destino deben ser distintas.',
+  },
+  ZERO_ADJUSTMENT_DELTA: {
+    status: 400,
+    message: 'El saldo objetivo coincide con el saldo actual; no hay diferencia para ajustar.',
+  },
+  TRANSACTION_NOT_FOUND: { status: 404, message: 'La transacción solicitada no existe.' },
+  TRANSACTION_IMMUTABLE: {
+    status: 409,
+    message: 'Una transacción publicada es inmutable; crea una reversión si necesitas corregirla.',
+  },
+  INVALID_TRANSACTION_TRANSITION: {
+    status: 409,
+    message: 'La transición de estado de la transacción no está permitida.',
+  },
+  TRANSACTION_ALREADY_REVERSED: {
+    status: 409,
+    message: 'La transacción ya fue revertida anteriormente.',
+  },
+  CREDIT_LIMIT_EXCEEDED: {
+    status: 409,
+    message: 'La compra excede el cupo disponible de la tarjeta de crédito.',
+  },
+  CREDIT_PAYMENT_EXCEEDS_DEBT: {
+    status: 409,
+    message: 'El pago no puede superar la deuda actual de la tarjeta de crédito.',
+  },
+  NOT_A_CREDIT_CARD: {
+    status: 400,
+    message: 'La cuenta indicada no es una tarjeta de crédito.',
+  },
+  CREDIT_CARD_SOURCE_NOT_ALLOWED: {
+    status: 400,
+    message:
+      'El pago de tarjeta debe realizarse desde una cuenta de activo, no desde otra tarjeta.',
+  },
 };
 
 export function describeDomainError(error: DomainError): HttpErrorDescriptor {

@@ -36,6 +36,13 @@ export function buildSwaggerDocument(app: INestApplication, config: AppConfig): 
     .addTag('Auth', 'Registro, inicio de sesión, cierre de sesión y consulta de la sesión actual.')
     .addTag('Workspaces', 'Tenencia por espacio de trabajo, configuración y matriz RBAC.')
     .addTag('Preferences', 'Preferencias base del usuario (moneda, zona horaria y tema).')
+    .addTag('Accounts', 'Cuentas financieras, tarjetas de crédito (pasivo) y ajustes de saldo.')
+    .addTag('Categories', 'Categorías jerárquicas por defecto y personalizadas.')
+    .addTag(
+      'Transactions',
+      'Libro contable de partida doble: ingresos, gastos, transferencias, borradores y reversiones.',
+    )
+    .addTag('Balances', 'Saldos reconstruidos desde el libro y patrimonio neto histórico.')
     .addCookieAuth(
       config.sessionCookieName,
       {

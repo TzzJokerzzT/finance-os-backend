@@ -20,6 +20,14 @@ const REQUIRED_COLUMNS: ReadonlyArray<readonly [table: string, column: string]> 
   ['audit_logs', 'action'],
   ['audit_logs', 'resource'],
   ['audit_logs', 'reason'],
+  ['ledger_accounts', 'kind'],
+  ['accounts', 'initial_balance'],
+  ['accounts', 'credit_limit'],
+  ['categories', 'parent_id'],
+  ['transactions', 'idempotency_key'],
+  ['transactions', 'reversal_of_id'],
+  ['journal_entries', 'debit'],
+  ['journal_entries', 'credit'],
 ];
 
 /**
