@@ -6,6 +6,7 @@ import {
 } from '../../../../shared/infrastructure/database/database.module.js';
 import { isUniqueViolation } from '../../../../shared/infrastructure/database/errors.js';
 import {
+  userPreferences,
   users,
   workspaceMembers,
   workspaces,
@@ -92,6 +93,8 @@ export class DrizzleUserRepository implements UserRepository {
         await tx
           .insert(workspaceMembers)
           .values({ workspaceId: input.workspace.id, userId: user.id, role: 'OWNER' });
+
+        await tx.insert(userPreferences).values({ userId: user.id });
 
         return {
           user: toDomain(inserted[0] as UserRow),

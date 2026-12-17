@@ -61,7 +61,14 @@ describe('Swagger / OpenAPI', () => {
       '/api/v1/auth/logout',
       '/api/v1/auth/me',
       '/api/v1/auth/register',
+      '/api/v1/preferences',
+      '/api/v1/workspaces/current',
+      '/api/v1/workspaces/{workspaceId}',
+      '/api/v1/workspaces/{workspaceId}/members',
+      '/api/v1/workspaces/{workspaceId}/permissions',
     ]);
+
+    expect(document.tags?.map((tag) => tag.name)).toEqual(['Auth', 'Workspaces', 'Preferences']);
 
     const registerOp = document.paths['/api/v1/auth/register']?.post;
     expect(registerOp).toBeDefined();
@@ -201,6 +208,47 @@ describe('Swagger / OpenAPI', () => {
       },
     });
     expect(meOp?.responses['429']).toBeDefined();
+
+    const currentWsOp = document.paths['/api/v1/workspaces/current']?.get;
+    expect(currentWsOp?.security).toEqual([{ sessionCookie: [] }]);
+    expect(currentWsOp?.responses['200']).toBeDefined();
+    expect(currentWsOp?.responses['403']).toBeDefined();
+
+    const patchWsOp = document.paths['/api/v1/workspaces/{workspaceId}']?.patch;
+    expect(patchWsOp?.security).toEqual([{ sessionCookie: [] }]);
+    expect(patchWsOp?.requestBody).toMatchObject({
+      content: {
+        'application/json': {
+          examples: {
+            actualizarNombreYMoneda: {
+              value: {
+                name: 'Finanzas Familiares',
+                baseCurrency: 'USD',
+                timezone: 'America/Mexico_City',
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(patchWsOp?.responses['403']).toBeDefined();
+
+    const patchPrefsOp = document.paths['/api/v1/preferences']?.patch;
+    expect(patchPrefsOp?.security).toEqual([{ sessionCookie: [] }]);
+    expect(patchPrefsOp?.requestBody).toMatchObject({
+      content: {
+        'application/json': {
+          examples: {
+            temaOscuro: {
+              value: {
+                defaultCurrency: 'USD',
+                theme: 'dark',
+              },
+            },
+          },
+        },
+      },
+    });
   });
 
   it('mantiene la CSP estricta de Helmet en los endpoints de la API', async () => {
@@ -224,19 +272,28 @@ describe('Swagger / OpenAPI', () => {
   });
 
   it('desactiva Swagger por defecto en producción salvo SWAGGER_ENABLED=true', () => {
-    const prodEnvBase = {
-      NODE_ENV: 'production' as const,
-      DATABASE_URL: 'postgresql://prod:pass@prod-host:6543/db',
-      UPSTASH_REDIS_REST_URL: 'https://redis.upstash.io',
-      UPSTASH_REDIS_REST_TOKEN: 'token',
-    };
+    const previous = process.env.SWAGGER_ENABLED;
+    delete process.env.SWAGGER_ENABLED;
 
-    const defaultProd = new AppConfig(new ConfigService<Env, true>(validateEnv(prodEnvBase)));
-    expect(defaultProd.swaggerEnabled).toBe(false);
+    try {
+      const prodEnvBase = {
+        NODE_ENV: 'production' as const,
+        DATABASE_URL: 'postgresql://prod:pass@prod-host:6543/db',
+        UPSTASH_REDIS_REST_URL: 'https://redis.upstash.io',
+        UPSTASH_REDIS_REST_TOKEN: 'token',
+      };
 
-    const enabledProd = new AppConfig(
-      new ConfigService<Env, true>(validateEnv({ ...prodEnvBase, SWAGGER_ENABLED: 'true' })),
-    );
-    expect(enabledProd.swaggerEnabled).toBe(true);
+      const defaultProd = new AppConfig(new ConfigService<Env, true>(validateEnv(prodEnvBase)));
+      expect(defaultProd.swaggerEnabled).toBe(false);
+
+      const enabledProd = new AppConfig(
+        new ConfigService<Env, true>(validateEnv({ ...prodEnvBase, SWAGGER_ENABLED: 'true' })),
+      );
+      expect(enabledProd.swaggerEnabled).toBe(true);
+    } finally {
+      if (previous !== undefined) {
+        process.env.SWAGGER_ENABLED = previous;
+      }
+    }
   });
 });

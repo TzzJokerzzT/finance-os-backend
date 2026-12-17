@@ -1,5 +1,7 @@
 import {
+  ApiForbiddenResponse,
   ApiTooManyRequestsResponse,
+  ApiUnauthorizedResponse,
   type ExamplesObject,
   type SchemaObject,
 } from '@nestjs/swagger';
@@ -97,5 +99,40 @@ export function ApiTooManyRequestsErrorResponse(): MethodDecorator & ClassDecora
         message: 'Demasiadas solicitudes. Espera un momento antes de reintentar.',
       }),
     },
+  });
+}
+
+export function ApiForbiddenErrorResponse(): MethodDecorator & ClassDecorator {
+  return ApiForbiddenResponse({
+    description: 'Sin membresía en el espacio de trabajo o rol insuficiente.',
+    schema: {
+      ...apiErrorSchema,
+      example: apiErrorExample({
+        code: 'FORBIDDEN',
+        message: 'No tienes permisos para acceder a este recurso.',
+      }),
+    },
+  });
+}
+
+export function ApiUnauthorizedSessionResponse(): MethodDecorator & ClassDecorator {
+  return ApiUnauthorizedResponse({
+    description: 'No hay cookie de sesión, la sesión expiró o se detectó reuso de un token rotado.',
+    content: apiErrorResponseContent({
+      sinSesion: {
+        summary: 'Cookie ausente o sesión inválida',
+        value: apiErrorExample({
+          code: 'UNAUTHENTICATED',
+          message: 'Se requiere una sesión activa.',
+        }),
+      },
+      sesionReusada: {
+        summary: 'Token ya rotado reutilizado (revoca las sesiones del usuario)',
+        value: apiErrorExample({
+          code: 'SESSION_REUSED',
+          message: 'La sesión fue reemplazada. Inicia sesión de nuevo.',
+        }),
+      },
+    }),
   });
 }

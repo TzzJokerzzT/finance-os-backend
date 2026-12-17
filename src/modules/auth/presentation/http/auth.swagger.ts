@@ -13,8 +13,8 @@ import {
 } from '@nestjs/swagger';
 import {
   ApiTooManyRequestsErrorResponse,
+  ApiUnauthorizedSessionResponse,
   apiErrorExample,
-  apiErrorResponseContent,
   apiErrorSchema,
   apiSuccessEnvelopeSchema,
 } from '../../../../shared/presentation/http/swagger/api-envelope.swagger.js';
@@ -169,28 +169,6 @@ const loginBodySchema: SchemaObject = {
   },
 };
 
-function protectedSessionUnauthorizedResponse() {
-  return ApiUnauthorizedResponse({
-    description: 'No hay cookie de sesión, la sesión expiró o se detectó reuso de un token rotado.',
-    content: apiErrorResponseContent({
-      sinSesion: {
-        summary: 'Cookie ausente o sesión inválida',
-        value: apiErrorExample({
-          code: 'UNAUTHENTICATED',
-          message: 'Se requiere una sesión activa.',
-        }),
-      },
-      sesionReusada: {
-        summary: 'Token ya rotado reutilizado (revoca las sesiones del usuario)',
-        value: apiErrorExample({
-          code: 'SESSION_REUSED',
-          message: 'La sesión fue reemplazada. Inicia sesión de nuevo.',
-        }),
-      },
-    }),
-  });
-}
-
 export function ApiRegisterDocs(): MethodDecorator {
   return applyDecorators(
     ApiOperation({
@@ -315,7 +293,7 @@ export function ApiLogoutDocs(): MethodDecorator {
       description: 'Sesión cerrada correctamente (sin cuerpo en la respuesta).',
       headers: CLEAR_SESSION_COOKIE_HEADERS,
     }),
-    protectedSessionUnauthorizedResponse(),
+    ApiUnauthorizedSessionResponse(),
     ApiTooManyRequestsErrorResponse(),
   );
 }
@@ -336,7 +314,7 @@ export function ApiMeDocs(): MethodDecorator {
         SESSION_IDENTITY_EXAMPLE,
       ),
     }),
-    protectedSessionUnauthorizedResponse(),
+    ApiUnauthorizedSessionResponse(),
     ApiTooManyRequestsErrorResponse(),
   );
 }
