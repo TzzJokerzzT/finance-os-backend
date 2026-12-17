@@ -160,6 +160,18 @@ const DOMAIN_ERROR_CATALOG: Record<string, HttpErrorDescriptor> = {
     status: 409,
     message: 'La ejecución recurrente ya fue confirmada o descartada.',
   },
+  INVALID_PERIOD_RANGE: {
+    status: 400,
+    message: 'El periodo o rango de fechas indicado no es válido.',
+  },
+  INVALID_ANALYTICS_QUERY: {
+    status: 400,
+    message: 'Los parámetros de consulta analítica no son válidos.',
+  },
+  INVALID_NOTIFICATION_CONFIG: {
+    status: 400,
+    message: 'La configuración de la alerta o notificación no es válida.',
+  },
 };
 
 export function describeDomainError(error: DomainError): HttpErrorDescriptor {
