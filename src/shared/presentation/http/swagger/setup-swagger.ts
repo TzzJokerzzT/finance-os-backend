@@ -44,13 +44,20 @@ export function buildSwaggerDocument(app: INestApplication, config: AppConfig): 
     )
     .addTag('Balances', 'Saldos reconstruidos desde el libro y patrimonio neto histórico.')
     .addTag('Budgets', 'Presupuestos por categoría, consumo real, proyección y rollover.')
-    .addTag('Notifications', 'Alertas idempotentes por umbrales de presupuesto.')
+    .addTag(
+      'Notifications',
+      'Centro de alertas financieras idempotentes (presupuestos, vencimientos, deudas, anomalías y pendientes).',
+    )
     .addTag('Debts', 'Deudas, pagos desglosados, amortización exacta y simulación sin efectos.')
     .addTag(
       'Savings Goals',
       'Metas de ahorro con aportes y retiros vinculados a movimientos reales.',
     )
     .addTag('Recurring Rules', 'Reglas recurrentes, zona horaria y borradores pendientes.')
+    .addTag(
+      'Analytics',
+      'Dashboard financiero, series temporales, comparación de periodos, tendencias y detección de gastos inusuales.',
+    )
     .addCookieAuth(
       config.sessionCookieName,
       {

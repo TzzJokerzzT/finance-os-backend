@@ -1,7 +1,7 @@
 # Seguridad — slice de autenticación
 
-Alcance: autenticación, aislamiento por espacio de trabajo (tenencia), autorización RBAC (`OWNER`, `ADMIN`, `MEMBER`), preferencias base, auditoría, motor financiero de partida doble (cuentas, categorías, transacciones, ajustes, tarjetas y saldos) y módulo de planificación (presupuestos, alertas, rollover, deudas, amortización, simulación, metas de ahorro y reglas recurrentes).
-El resto de módulos de analítica, reportes y sincronización offline (`E4`-`E6`) no existe todavía.
+Alcance: autenticación, aislamiento por espacio de trabajo (tenencia), autorización RBAC (`OWNER`, `ADMIN`, `MEMBER`), preferencias base, auditoría, motor financiero de partida doble (cuentas, categorías, transacciones, ajustes, tarjetas y saldos), módulo de planificación (presupuestos, rollover, deudas, amortización, simulación, metas de ahorro y reglas recurrentes), módulo de analítica/dashboard (KPIs, series temporales, comparación de periodos, tendencias y detección de gastos inusuales) y centro de alertas/notificaciones.
+El asistente en lenguaje natural (`KAN-193`) y el resto de módulos de reportes y sincronización offline (`E5`-`E6`) quedan pendientes.
 
 ## Superficie expuesta
 
@@ -45,8 +45,12 @@ El resto de módulos de analítica, reportes y sincronización offline (`E4`-`E6
 | `PATCH /api/v1/budgets/:id` | sesión + `budgets:write` | `global` |
 | `GET /api/v1/budgets/:id/progress` | sesión + `budgets:read` | `global` |
 | `POST /api/v1/budgets/:id/close-period` | sesión + `budgets:write` | `global` |
-| `GET /api/v1/notifications` | sesión + `budgets:read` | `global` |
-| `PATCH /api/v1/notifications/:id/read` | sesión + `budgets:read` | `global` |
+| `GET /api/v1/notifications` | sesión + `notifications:read` | `global` |
+| `GET /api/v1/notifications/unread-count` | sesión + `notifications:read` | `global` |
+| `POST /api/v1/notifications` | sesión + `notifications:write` | `global` |
+| `POST /api/v1/notifications/evaluate` | sesión + `notifications:write` | `global` |
+| `PATCH /api/v1/notifications/read-all` | sesión + `notifications:read` | `global` |
+| `PATCH /api/v1/notifications/:id/read` | sesión + `notifications:read` | `global` |
 | `GET /api/v1/debts` | sesión + `debts:read` | `global` |
 | `POST /api/v1/debts` | sesión + `debts:write` | `global` |
 | `GET /api/v1/debts/:id` | sesión + `debts:read` | `global` |
@@ -70,6 +74,13 @@ El resto de módulos de analítica, reportes y sincronización offline (`E4`-`E6
 | `GET /api/v1/recurring-executions` | sesión + `transactions:read` | `global` |
 | `POST /api/v1/recurring-executions/:id/confirm` | sesión + `transactions:write` | `global` |
 | `POST /api/v1/recurring-executions/:id/discard` | sesión + `transactions:write` | `global` |
+| `GET /api/v1/analytics/overview` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/analytics/series/monthly-flow` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/analytics/series/category-distribution` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/analytics/series/net-worth-evolution` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/analytics/series/savings-progress` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/analytics/compare` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/analytics/anomalies` | sesión + `analytics:read` | `global` |
 
 Las rutas sin perfil propio consumen el límite `global`.
 
