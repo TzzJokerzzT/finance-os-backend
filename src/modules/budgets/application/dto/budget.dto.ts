@@ -4,8 +4,6 @@ import type {
   BudgetRecord,
   BudgetRolloverRecord,
   BudgetStatus,
-  NotificationRecord,
-  NotificationType,
 } from '../../domain/entities/budget.js';
 import type {
   BudgetHealthStatus,
@@ -53,19 +51,6 @@ export interface BudgetRolloverView {
   spentAmount: number;
   carriedAmount: number;
   closedAt: Date;
-}
-
-export interface NotificationView {
-  id: string;
-  workspaceId: string;
-  userId: string | null;
-  type: NotificationType;
-  dedupeKey: string;
-  title: string;
-  message: string;
-  metadata: Record<string, unknown> | null;
-  readAt: Date | null;
-  createdAt: Date;
 }
 
 export function toBudgetView(record: BudgetRecord): BudgetView {
@@ -120,29 +105,5 @@ export function toRolloverView(record: BudgetRolloverRecord): BudgetRolloverView
     spentAmount: bigintToSafeNumber(record.spentAmount),
     carriedAmount: bigintToSafeNumber(record.carriedAmount),
     closedAt: record.closedAt,
-  };
-}
-
-export function toNotificationView(record: NotificationRecord): NotificationView {
-  let metadata: Record<string, unknown> | null = null;
-  if (record.metadata) {
-    try {
-      metadata = JSON.parse(record.metadata) as Record<string, unknown>;
-    } catch {
-      metadata = null;
-    }
-  }
-
-  return {
-    id: record.id,
-    workspaceId: record.workspaceId,
-    userId: record.userId,
-    type: record.type,
-    dedupeKey: record.dedupeKey,
-    title: record.title,
-    message: record.message,
-    metadata,
-    readAt: record.readAt,
-    createdAt: record.createdAt,
   };
 }

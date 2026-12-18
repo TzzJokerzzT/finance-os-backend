@@ -62,6 +62,13 @@ describe('Swagger / OpenAPI', () => {
       '/api/v1/accounts/{id}/adjust',
       '/api/v1/accounts/{id}/credit-card/payment',
       '/api/v1/accounts/{id}/credit-card/purchase',
+      '/api/v1/analytics/anomalies',
+      '/api/v1/analytics/compare',
+      '/api/v1/analytics/overview',
+      '/api/v1/analytics/series/category-distribution',
+      '/api/v1/analytics/series/monthly-flow',
+      '/api/v1/analytics/series/net-worth-evolution',
+      '/api/v1/analytics/series/savings-progress',
       '/api/v1/auth/login',
       '/api/v1/auth/logout',
       '/api/v1/auth/me',
@@ -82,6 +89,9 @@ describe('Swagger / OpenAPI', () => {
       '/api/v1/debts/{id}/simulate',
       '/api/v1/net-worth',
       '/api/v1/notifications',
+      '/api/v1/notifications/evaluate',
+      '/api/v1/notifications/read-all',
+      '/api/v1/notifications/unread-count',
       '/api/v1/notifications/{id}/read',
       '/api/v1/preferences',
       '/api/v1/recurring-executions',
@@ -117,6 +127,7 @@ describe('Swagger / OpenAPI', () => {
       'Debts',
       'Savings Goals',
       'Recurring Rules',
+      'Analytics',
     ]);
 
     const registerOp = document.paths['/api/v1/auth/register']?.post;

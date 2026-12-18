@@ -20,6 +20,9 @@ export const PERMISSIONS = [
   'debts:write',
   'goals:read',
   'goals:write',
+  'analytics:read',
+  'notifications:read',
+  'notifications:write',
   'reports:export',
   'audit_logs:read',
 ] as const;
@@ -43,6 +46,9 @@ const MEMBER_PERMISSIONS: readonly Permission[] = [
   'budgets:read',
   'debts:read',
   'goals:read',
+  'analytics:read',
+  'notifications:read',
+  'notifications:write',
   'reports:export',
 ];
 

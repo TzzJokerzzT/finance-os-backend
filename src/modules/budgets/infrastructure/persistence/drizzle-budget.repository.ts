@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, lt, lte, ne, sql } from 'drizzle-orm';
 import {
   type Database,
   DRIZZLE,
@@ -12,11 +12,11 @@ import {
   notifications,
   transactions,
 } from '../../../../shared/infrastructure/database/schema/index.js';
+import type { NotificationRecord } from '../../../notifications/domain/entities/notification.js';
 import type {
   BudgetRecord,
   BudgetRolloverRecord,
   BudgetStatus,
-  NotificationRecord,
 } from '../../domain/entities/budget.js';
 import { BudgetNotFoundError } from '../../domain/errors/budget.errors.js';
 import type {
@@ -67,12 +67,17 @@ const NOTIFICATION_COLUMNS = {
   workspaceId: notifications.workspaceId,
   userId: notifications.userId,
   type: notifications.type,
+  severity: notifications.severity,
+  referenceType: notifications.referenceType,
+  referenceId: notifications.referenceId,
   dedupeKey: notifications.dedupeKey,
   title: notifications.title,
   message: notifications.message,
   metadata: notifications.metadata,
   readAt: notifications.readAt,
+  resolvedAt: notifications.resolvedAt,
   createdAt: notifications.createdAt,
+  updatedAt: notifications.updatedAt,
 };
 
 @Injectable()
@@ -286,6 +291,9 @@ export class DrizzleBudgetRepository implements BudgetRepository {
         workspaceId: input.workspaceId,
         userId: input.userId ?? null,
         type: input.type,
+        severity: input.severity,
+        referenceType: input.referenceType ?? null,
+        referenceId: input.referenceId ?? null,
         dedupeKey: input.dedupeKey,
         title: input.title,
         message: input.message,
@@ -298,7 +306,7 @@ export class DrizzleBudgetRepository implements BudgetRepository {
       return inserted[0] as NotificationRecord;
     }
 
-    const existing = await this.db
+    const existingRows = await this.db
       .select(NOTIFICATION_COLUMNS)
       .from(notifications)
       .where(
@@ -309,42 +317,28 @@ export class DrizzleBudgetRepository implements BudgetRepository {
       )
       .limit(1);
 
-    return existing[0] as NotificationRecord;
-  }
+    const existing = existingRows[0] as NotificationRecord;
+    if (existing.resolvedAt !== null) {
+      const [reactivated] = await this.db
+        .update(notifications)
+        .set({
+          severity: input.severity,
+          referenceType: input.referenceType ?? null,
+          referenceId: input.referenceId ?? null,
+          title: input.title,
+          message: input.message,
+          metadata: input.metadata ?? null,
+          readAt: null,
+          resolvedAt: null,
+          updatedAt: new Date(),
+        })
+        .where(eq(notifications.id, existing.id))
+        .returning(NOTIFICATION_COLUMNS);
 
-  async listNotifications(input: {
-    workspaceId: string;
-    unreadOnly?: boolean;
-  }): Promise<NotificationRecord[]> {
-    const conditions = [eq(notifications.workspaceId, input.workspaceId)];
-    if (input.unreadOnly) {
-      conditions.push(isNull(notifications.readAt));
+      return reactivated as NotificationRecord;
     }
 
-    return this.db
-      .select(NOTIFICATION_COLUMNS)
-      .from(notifications)
-      .where(and(...conditions))
-      .orderBy(desc(notifications.createdAt));
-  }
-
-  async markNotificationRead(input: {
-    workspaceId: string;
-    notificationId: string;
-    readAt: Date;
-  }): Promise<NotificationRecord | null> {
-    const rows = await this.db
-      .update(notifications)
-      .set({ readAt: input.readAt })
-      .where(
-        and(
-          eq(notifications.workspaceId, input.workspaceId),
-          eq(notifications.id, input.notificationId),
-        ),
-      )
-      .returning(NOTIFICATION_COLUMNS);
-
-    return (rows[0] as NotificationRecord | undefined) ?? null;
+    return existing;
   }
 
   async closePeriodAtomic(input: CloseBudgetPeriodInput): Promise<CloseBudgetPeriodResult> {

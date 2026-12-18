@@ -7,7 +7,11 @@ export type BudgetPeriodType = (typeof BUDGET_PERIOD_TYPES)[number];
 export const BUDGET_STATUSES = ['ACTIVE', 'ARCHIVED'] as const;
 export type BudgetStatus = (typeof BUDGET_STATUSES)[number];
 
-export type NotificationType = 'BUDGET_THRESHOLD';
+export type {
+  NotificationRecord,
+  NotificationSeverity,
+  NotificationType,
+} from '../../../notifications/domain/entities/notification.js';
 
 export const DEFAULT_ALERT_THRESHOLDS = [70, 90, 100] as const;
 
@@ -43,19 +47,6 @@ export interface BudgetRolloverRecord {
   spentAmount: bigint;
   carriedAmount: bigint;
   closedAt: Date;
-}
-
-export interface NotificationRecord {
-  id: string;
-  workspaceId: string;
-  userId: string | null;
-  type: NotificationType;
-  dedupeKey: string;
-  title: string;
-  message: string;
-  metadata: string | null;
-  readAt: Date | null;
-  createdAt: Date;
 }
 
 export const BudgetValidator = {

@@ -36,6 +36,13 @@
       "when": 1797488382259,
       "tag": "0004_planning_debts_goals_recurring",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797531266130,
+      "tag": "0005_analytics_alerts_center",
+      "breakpoints": true
     }
   ]
 }

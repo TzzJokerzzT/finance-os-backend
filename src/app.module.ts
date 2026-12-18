@@ -1,11 +1,13 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AccountsModule } from './modules/accounts/accounts.module.js';
+import { AnalyticsModule } from './modules/analytics/analytics.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { BudgetsModule } from './modules/budgets/budgets.module.js';
 import { CategoriesModule } from './modules/categories/categories.module.js';
 import { DebtsModule } from './modules/debts/debts.module.js';
 import { LedgerModule } from './modules/ledger/ledger.module.js';
+import { NotificationsModule } from './modules/notifications/notifications.module.js';
 import { RecurringRulesModule } from './modules/recurring-rules/recurring-rules.module.js';
 import { SavingsGoalsModule } from './modules/savings-goals/savings-goals.module.js';
 import { TransactionsModule } from './modules/transactions/transactions.module.js';
@@ -28,9 +30,11 @@ import { RateLimitGuard } from './shared/presentation/http/guards/rate-limit.gua
     AccountsModule,
     TransactionsModule,
     BudgetsModule,
+    NotificationsModule,
     DebtsModule,
     SavingsGoalsModule,
     RecurringRulesModule,
+    AnalyticsModule,
   ],
   providers: [
     // El contador vive fuera del guard: Redis en producción, memoria en local.
