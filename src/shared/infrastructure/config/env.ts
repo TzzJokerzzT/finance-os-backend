@@ -30,6 +30,16 @@ function intFromEnv(fallback: number, options: { min: number; max: number }) {
  */
 const hasPlaceholder = (value: string): boolean => value.includes('<') || value.includes('>');
 
+const optionalSecretOrId = v.optional(
+  v.pipe(
+    v.string('Debe ser texto.'),
+    v.check(
+      (value) => value === '' || !hasPlaceholder(value),
+      'No puede contener una plantilla sin reemplazar.',
+    ),
+  ),
+);
+
 const configuredUrl = (prefix: string, message: string) =>
   v.pipe(
     v.string('Debe ser texto.'),
@@ -87,6 +97,23 @@ export const envSchema = v.object({
   UPSTASH_REDIS_REST_TOKEN: v.optional(v.pipe(v.string('Debe ser texto.'))),
   /** Habilita Swagger UI en `/docs`. Por defecto activo fuera de producción; en Vercel Preview define `true`. */
   SWAGGER_ENABLED: v.optional(v.picklist(['true', 'false', ''], 'Debe ser true o false.')),
+  /** Cloudflare R2 (compatible S3). Si se define una credencial, deben definirse las cuatro. */
+  R2_ACCOUNT_ID: optionalSecretOrId,
+  R2_ACCESS_KEY_ID: optionalSecretOrId,
+  R2_SECRET_ACCESS_KEY: optionalSecretOrId,
+  R2_BUCKET: optionalSecretOrId,
+  R2_REGION: v.optional(
+    v.pipe(
+      v.string('Debe ser texto.'),
+      v.check((value) => !hasPlaceholder(value), 'No puede contener una plantilla sin reemplazar.'),
+    ),
+    'auto',
+  ),
+  /** Política y límites operativos de reportes y exportaciones. */
+  REPORTS_RETENTION_DAYS: intFromEnv(90, { min: 1, max: 3650 }),
+  REPORTS_PRESIGNED_URL_TTL_SECONDS: intFromEnv(600, { min: 60, max: 3600 }),
+  REPORTS_MAX_ROWS: intFromEnv(50000, { min: 100, max: 500000 }),
+  REPORTS_MAX_RANGE_DAYS: intFromEnv(366, { min: 1, max: 3665 }),
 });
 
 export type Env = v.InferOutput<typeof envSchema>;
@@ -121,6 +148,20 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     // DATABASE_URL, acabaría apuntando a producción.
     throw new Error(
       `Configuración de entorno inválida:\n  - Falta la base de datos fuera de producción (NODE_ENV=${env.NODE_ENV}): define TEST_DATABASE_URL o TEST_DIRECT_DATABASE_URL. La aplicación no debe usar la base de producción.`,
+    );
+  }
+
+  const r2Keys = [
+    'R2_ACCOUNT_ID',
+    'R2_ACCESS_KEY_ID',
+    'R2_SECRET_ACCESS_KEY',
+    'R2_BUCKET',
+  ] as const;
+  const configuredR2 = r2Keys.filter((key) => Boolean(env[key]));
+  if (configuredR2.length > 0 && configuredR2.length < r2Keys.length) {
+    const missingR2 = r2Keys.filter((key) => !env[key]);
+    throw new Error(
+      `Configuración de entorno inválida:\n  - Configuración parcial de Cloudflare R2; faltan: ${missingR2.join(', ')}.`,
     );
   }
 

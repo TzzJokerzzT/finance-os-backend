@@ -172,6 +172,45 @@ const DOMAIN_ERROR_CATALOG: Record<string, HttpErrorDescriptor> = {
     status: 400,
     message: 'La configuración de la alerta o notificación no es válida.',
   },
+  OBJECT_STORAGE_NOT_CONFIGURED: {
+    status: 503,
+    message: 'El almacenamiento de objetos (Cloudflare R2) no está configurado en este entorno.',
+  },
+  OBJECT_STORAGE_ERROR: {
+    status: 502,
+    message: 'No se pudo completar la operación en el almacenamiento de objetos.',
+  },
+  REPORT_NOT_FOUND: {
+    status: 404,
+    message: 'El tipo de reporte solicitado no existe en el catálogo.',
+  },
+  REPORT_EXPORT_NOT_FOUND: {
+    status: 404,
+    message: 'La exportación solicitada no existe en este espacio de trabajo.',
+  },
+  REPORT_EXPORT_EXPIRED: {
+    status: 410,
+    message:
+      'El archivo expiró tras el periodo de retención. Genera una nueva copia con los filtros guardados.',
+  },
+  REPORT_INVALID_FILTERS: {
+    status: 422,
+    message: 'Los filtros indicados no son válidos para el tipo de reporte seleccionado.',
+  },
+  REPORT_RANGE_LIMIT_EXCEEDED: {
+    status: 422,
+    message:
+      'El rango de fechas supera el límite permitido para una exportación. Reduce el rango o aplica más filtros.',
+  },
+  REPORT_ROW_LIMIT_EXCEEDED: {
+    status: 422,
+    message:
+      'La exportación supera el límite máximo de filas permitido. Reduce el rango o aplica más filtros.',
+  },
+  REPORT_FUTURE_YEAR_NOT_ALLOWED: {
+    status: 422,
+    message: 'No es posible generar un reporte anual para un año futuro.',
+  },
 };
 
 export function describeDomainError(error: DomainError): HttpErrorDescriptor {
@@ -187,9 +226,12 @@ const STATUS_CATALOG: Record<number, string> = {
   403: 'FORBIDDEN',
   404: 'NOT_FOUND',
   409: 'CONFLICT',
+  410: 'GONE',
   422: 'UNPROCESSABLE_ENTITY',
   429: 'TOO_MANY_REQUESTS',
   500: 'INTERNAL_ERROR',
+  502: 'BAD_GATEWAY',
+  503: 'SERVICE_UNAVAILABLE',
 };
 
 export function codeForStatus(status: number): string {

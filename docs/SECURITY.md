@@ -81,6 +81,13 @@ El asistente en lenguaje natural (`KAN-193`) y el resto de módulos de reportes 
 | `GET /api/v1/analytics/series/savings-progress` | sesión + `analytics:read` | `global` |
 | `GET /api/v1/analytics/compare` | sesión + `analytics:read` | `global` |
 | `GET /api/v1/analytics/anomalies` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/reports/catalog` | sesión + `reports:export` | `global` |
+| `POST /api/v1/reports/preview` | sesión + `reports:export` | `global` |
+| `POST /api/v1/reports/export` | sesión + `reports:export` | `global` |
+| `POST /api/v1/reports/annual/export` | sesión + `reports:export` | `global` |
+| `GET /api/v1/reports/exports` | sesión + `reports:export` | `global` |
+| `GET /api/v1/reports/exports/:id/download` | sesión + `reports:export` | `global` |
+| `POST /api/v1/reports/exports/:id/regenerate` | sesión + `reports:export` | `global` |
 
 Las rutas sin perfil propio consumen el límite `global`.
 
@@ -241,6 +248,20 @@ aplicación y por las migraciones.
   append-only (`actor_user_id`, `workspace_id` solo cuando existe membresía verificada, `action`,
   `resource`, `reason`, `ip_address`, `user_agent` truncado) sin correos, contraseñas, tokens ni
   datos financieros.
+
+### 12. Exportaciones financieras en Cloudflare R2 y URLs prefirmadas
+
+- **Aislamiento por espacio de trabajo**: las claves de objetos siguen el prefijo
+  `reports/history/{workspaceId}/{exportId}.{ext}` y toda consulta de historial, descarga o
+  regeneración filtra obligatoriamente por el `workspaceId` resuelto desde la sesión.
+- **URLs prefirmadas efímeras**: nunca se persisten enlaces públicos ni permanentes. Cada
+  descarga (`GET /api/v1/reports/exports/:id/download`) revalida sesión, membresía, permiso
+  `reports:export` y vigencia del archivo (`expiresAt`, retención por defecto de 90 días), y
+  genera una URL prefirmada S3/R2 de corta duración (`REPORTS_PRESIGNED_URL_TTL_SECONDS`,
+  600 s por defecto).
+- **Límites defensivos**: cada exportación valida `REPORTS_MAX_RANGE_DAYS` (366 días) y
+  `REPORTS_MAX_ROWS` (50 000 filas), devolviendo `422` antes de generar archivos desmedidos en
+  entornos serverless. Cada generación y regeneración queda registrada en `audit_logs`.
 
 ## Pendientes conocidos
 

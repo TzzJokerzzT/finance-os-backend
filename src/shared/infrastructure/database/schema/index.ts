@@ -6,6 +6,7 @@ import {
   check,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -103,6 +104,24 @@ export type DebtStatus = (typeof debtStatus.enumValues)[number];
 
 export const savingsGoalPriority = pgEnum('savings_goal_priority', ['LOW', 'MEDIUM', 'HIGH']);
 export type SavingsGoalPriority = (typeof savingsGoalPriority.enumValues)[number];
+
+export const reportType = pgEnum('report_type', [
+  'TRANSACTIONS',
+  'INCOME_EXPENSES',
+  'BALANCES',
+  'FINANCIAL_SUMMARY',
+  'DEBTS',
+  'DEBT_AMORTIZATION',
+  'SAVINGS_GOALS',
+  'ANNUAL_CONSOLIDATED',
+]);
+export type ReportType = (typeof reportType.enumValues)[number];
+
+export const reportFormat = pgEnum('report_format', ['XLSX', 'PDF']);
+export type ReportFormat = (typeof reportFormat.enumValues)[number];
+
+export const reportExportStatus = pgEnum('report_export_status', ['READY', 'EXPIRED', 'FAILED']);
+export type ReportExportStatus = (typeof reportExportStatus.enumValues)[number];
 
 export const savingsGoalStatus = pgEnum('savings_goal_status', [
   'ACTIVE',
@@ -780,6 +799,45 @@ export const recurringExecutions = pgTable(
   ],
 );
 
+export const reportExports = pgTable(
+  'report_exports',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+    reportType: reportType('report_type').notNull(),
+    format: reportFormat('format').notNull(),
+    status: reportExportStatus('status').notNull().default('READY'),
+    filename: text('filename').notNull(),
+    storageKey: text('storage_key').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull().default(0),
+    rowCount: integer('row_count').notNull().default(0),
+    filtersJson: jsonb('filters_json').$type<Record<string, unknown>>().notNull(),
+    summaryJson: jsonb('summary_json').$type<Record<string, unknown>>().notNull(),
+    periodFrom: timestamp('period_from', { withTimezone: true }),
+    periodTo: timestamp('period_to', { withTimezone: true }),
+    year: integer('year'),
+    regeneratedFromId: uuid('regenerated_from_id').references((): AnyPgColumn => reportExports.id, {
+      onDelete: 'set null',
+    }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('report_exports_storage_key_unique').on(table.storageKey),
+    index('report_exports_workspace_created_index').on(table.workspaceId, table.createdAt),
+    index('report_exports_workspace_type_index').on(
+      table.workspaceId,
+      table.reportType,
+      table.format,
+    ),
+    index('report_exports_workspace_expires_index').on(table.workspaceId, table.expiresAt),
+  ],
+);
+
 export const schema = {
   users,
   workspaces,
@@ -802,4 +860,5 @@ export const schema = {
   goalContributions,
   recurringRules,
   recurringExecutions,
+  reportExports,
 };

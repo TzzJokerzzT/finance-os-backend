@@ -40,6 +40,9 @@ const REQUIRED_COLUMNS: ReadonlyArray<readonly [table: string, column: string]> 
   ['goal_contributions', 'transaction_id'],
   ['recurring_rules', 'next_occurrence_at'],
   ['recurring_executions', 'execution_key'],
+  ['report_exports', 'storage_key'],
+  ['report_exports', 'filters_json'],
+  ['report_exports', 'expires_at'],
 ];
 
 /**

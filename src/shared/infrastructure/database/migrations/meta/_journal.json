@@ -43,6 +43,13 @@
       "when": 1797531266130,
       "tag": "0005_analytics_alerts_center",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797949688741,
+      "tag": "0006_reports_exports_history",
+      "breakpoints": true
     }
   ]
 }
