@@ -58,6 +58,10 @@ export function buildSwaggerDocument(app: INestApplication, config: AppConfig): 
       'Analytics',
       'Dashboard financiero, series temporales, comparación de periodos, tendencias y detección de gastos inusuales.',
     )
+    .addTag(
+      'Reports',
+      'Catálogo declarativo, vista previa, exportación XLSX/PDF a Cloudflare R2, reporte anual consolidado e historial de descargas.',
+    )
     .addCookieAuth(
       config.sessionCookieName,
       {

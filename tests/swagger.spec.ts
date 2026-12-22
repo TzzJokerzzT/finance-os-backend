@@ -100,6 +100,13 @@ describe('Swagger / OpenAPI', () => {
       '/api/v1/recurring-rules',
       '/api/v1/recurring-rules/generate-pending',
       '/api/v1/recurring-rules/{id}',
+      '/api/v1/reports/annual/export',
+      '/api/v1/reports/catalog',
+      '/api/v1/reports/export',
+      '/api/v1/reports/exports',
+      '/api/v1/reports/exports/{id}/download',
+      '/api/v1/reports/exports/{id}/regenerate',
+      '/api/v1/reports/preview',
       '/api/v1/savings-goals',
       '/api/v1/savings-goals/{id}',
       '/api/v1/savings-goals/{id}/contributions',
@@ -128,6 +135,7 @@ describe('Swagger / OpenAPI', () => {
       'Savings Goals',
       'Recurring Rules',
       'Analytics',
+      'Reports',
     ]);
 
     const registerOp = document.paths['/api/v1/auth/register']?.post;
