@@ -120,10 +120,28 @@ describe('Session', () => {
     expect(closed.isReuseAttempt(new Date(now.getTime() + 86_400_000), 60_000)).toBe(false);
   });
 
-  it('pide refrescar lastUsedAt solo pasado el intervalo', () => {
+  it('distingue sesión expirada por inactividad de una revocada y extiende TTL deslizante con techo máximo', () => {
     const session = freshSession();
+    const idleMs = 30 * 60 * 1000;
+    const maxLifetimeMs = 24 * 60 * 60 * 1000;
 
-    expect(session.needsTouch(new Date(now.getTime() + 30_000))).toBe(false);
-    expect(session.needsTouch(new Date(now.getTime() + 61 * 60 * 1000))).toBe(true);
+    expect(session.isExpired(now)).toBe(false);
+    expect(session.isExpired(new Date(now.getTime() + 60_000))).toBe(true);
+
+    // Una sesión revocada manualmente no se reporta como expirada por inactividad.
+    const loggedOut = freshSession();
+    loggedOut.revoke(now, 'logout');
+    expect(loggedOut.isExpired(new Date(now.getTime() + 61_000))).toBe(false);
+
+    // Actividad antes del vencimiento actualiza lastUsedAt y desliza expiresAt a now + 30 min.
+    const activeAt = new Date(now.getTime() + 30_000);
+    session.extend(activeAt, idleMs, maxLifetimeMs);
+    expect(session.lastUsedAt).toEqual(activeAt);
+    expect(session.expiresAt).toEqual(new Date(activeAt.getTime() + idleMs));
+
+    // Nunca excede el techo máximo absoluto desde createdAt.
+    const nearAbsoluteCap = new Date(now.getTime() + maxLifetimeMs - 60_000);
+    session.extend(nearAbsoluteCap, idleMs, maxLifetimeMs);
+    expect(session.expiresAt).toEqual(new Date(now.getTime() + maxLifetimeMs));
   });
 });

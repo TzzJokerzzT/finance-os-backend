@@ -76,10 +76,22 @@ const workspaceSummarySchema: SchemaObject = {
 
 const sessionIdentitySchema: SchemaObject = {
   type: 'object',
-  required: ['user', 'workspace'],
+  required: ['user', 'workspace', 'expiresAt', 'idleTimeoutSeconds'],
   properties: {
     user: publicUserSchema,
     workspace: workspaceSummarySchema,
+    expiresAt: {
+      type: 'string',
+      format: 'date-time',
+      description:
+        'Instante ISO 8601 UTC en que caduca la sesión actual si no hay actividad (ventana deslizante de 30 minutos por defecto).',
+      example: '2026-12-15T19:00:00.000Z',
+    },
+    idleTimeoutSeconds: {
+      type: 'integer',
+      description: 'TTL deslizante de inactividad en segundos configurado en el servidor.',
+      example: 1800,
+    },
   },
 };
 
@@ -95,16 +107,18 @@ const SESSION_IDENTITY_EXAMPLE = {
     name: 'Espacio de Ana Pérez',
     role: 'OWNER',
   },
+  expiresAt: '2026-12-15T19:00:00.000Z',
+  idleTimeoutSeconds: 1800,
 };
 
 const SET_SESSION_COOKIE_HEADERS = {
   'Set-Cookie': {
     description:
-      'Cookie HttpOnly de sesión (`fos_session` por defecto) con SameSite=Lax y Path=/. En producción incluye Secure.',
+      'Cookie HttpOnly de sesión (`fos_session` por defecto) con Max-Age y Expires alineados al TTL deslizante de inactividad (30 min por defecto), SameSite=Lax y Path=/. En producción incluye Secure.',
     schema: {
       type: 'string',
       example:
-        'fos_session=opaque-session-token; Path=/; Expires=Thu, 14 Jan 2027 18:30:00 GMT; HttpOnly; SameSite=Lax',
+        'fos_session=opaque-session-token; Max-Age=1800; Path=/; Expires=Tue, 15 Dec 2026 19:00:00 GMT; HttpOnly; SameSite=Lax',
     },
   },
 };
@@ -285,15 +299,14 @@ export function ApiLogoutDocs(): MethodDecorator {
   return applyDecorators(
     ApiCookieAuth(SESSION_COOKIE_AUTH),
     ApiOperation({
-      summary: 'Cerrar sesión',
+      summary: 'Cerrar sesión (idempotente)',
       description:
-        'Revoca la sesión asociada a la cookie actual y limpia la cookie en el navegador. No devuelve cuerpo.',
+        'Revoca la sesión asociada a la cookie actual si existe y sigue activa, y limpia la cookie en el navegador. Es idempotente: responde siempre `204` incluso sin cookie o si la sesión ya expiró por inactividad.',
     }),
     ApiNoContentResponse({
-      description: 'Sesión cerrada correctamente (sin cuerpo en la respuesta).',
+      description: 'Sesión cerrada o ya inexistente; cookie eliminada (sin cuerpo).',
       headers: CLEAR_SESSION_COOKIE_HEADERS,
     }),
-    ApiUnauthorizedSessionResponse(),
     ApiTooManyRequestsErrorResponse(),
   );
 }
@@ -304,10 +317,11 @@ export function ApiMeDocs(): MethodDecorator {
     ApiOperation({
       summary: 'Consultar la sesión actual',
       description:
-        'Devuelve el usuario autenticado y su espacio de trabajo a partir de la cookie HttpOnly de sesión.',
+        'Devuelve el usuario autenticado, su espacio de trabajo y el nuevo `expiresAt` tras extender la ventana deslizante de inactividad (30 min por defecto) y refrescar la cookie `fos_session`. Si pasaron 30 min sin actividad responde `401 SESSION_EXPIRED`.',
     }),
     ApiOkResponse({
-      description: 'Sesión activa válida.',
+      description: 'Sesión activa válida (expiración extendida y cookie refrescada).',
+      headers: SET_SESSION_COOKIE_HEADERS,
       schema: apiSuccessEnvelopeSchema(
         sessionIdentitySchema,
         AUTH_MESSAGES.sessionActive,

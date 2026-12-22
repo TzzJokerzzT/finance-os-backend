@@ -1,5 +1,9 @@
 import type { Clock } from '../../../../shared/application/ports/clock.port.js';
-import { InvalidSessionError, SessionReuseDetectedError } from '../../domain/errors/auth.errors.js';
+import {
+  InvalidSessionError,
+  SessionExpiredError,
+  SessionReuseDetectedError,
+} from '../../domain/errors/auth.errors.js';
 import type { SessionRepository } from '../../domain/ports/session.repository.js';
 import type { SessionTokenService } from '../../domain/ports/session-token.port.js';
 import type { UserRepository } from '../../domain/ports/user.repository.js';
@@ -14,6 +18,8 @@ export class GetCurrentUserUseCase {
     private readonly tokens: SessionTokenService,
     private readonly clock: Clock,
     private readonly rotationGraceMs: number,
+    private readonly idleTimeoutMs: number,
+    private readonly maxLifetimeMs?: number,
   ) {}
 
   async execute(input: { token: string }): Promise<SessionIdentity> {
@@ -34,6 +40,11 @@ export class GetCurrentUserUseCase {
         throw new SessionReuseDetectedError();
       }
 
+      // Expiración por inactividad (sin revocación previa): no rota cookie ni revoca familia.
+      if (session.isExpired(now)) {
+        throw new SessionExpiredError();
+      }
+
       throw new InvalidSessionError();
     }
 
@@ -43,14 +54,15 @@ export class GetCurrentUserUseCase {
       throw new InvalidSessionError();
     }
 
-    if (session.needsTouch(now)) {
-      session.touch(now);
-      await this.sessions.save(session);
-    }
+    // Extiende la ventana deslizante de inactividad en cada petición autenticada válida.
+    session.extend(now, this.idleTimeoutMs, this.maxLifetimeMs);
+    await this.sessions.save(session);
 
     return {
       user: user.toPublic(),
       workspace: await this.workspaces.findPrimaryForUser(user.id),
+      expiresAt: session.expiresAt.toISOString(),
+      idleTimeoutSeconds: Math.floor(this.idleTimeoutMs / 1000),
     };
   }
 }

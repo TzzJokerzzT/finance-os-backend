@@ -34,4 +34,8 @@ export interface AuthResult {
 export interface SessionIdentity {
   user: PublicUser;
   workspace: WorkspaceSummary | null;
+  /** Instante ISO 8601 UTC de expiración por inactividad de la sesión actual. */
+  expiresAt: string;
+  /** Ventana deslizante de inactividad configurada en segundos (p. ej. 1800 = 30 min). */
+  idleTimeoutSeconds: number;
 }
