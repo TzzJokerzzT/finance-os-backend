@@ -57,10 +57,85 @@ describe('Swagger / OpenAPI', () => {
     });
 
     expect(Object.keys(document.paths).sort()).toEqual([
+      '/api/v1/accounts',
+      '/api/v1/accounts/{id}',
+      '/api/v1/accounts/{id}/adjust',
+      '/api/v1/accounts/{id}/credit-card/payment',
+      '/api/v1/accounts/{id}/credit-card/purchase',
+      '/api/v1/analytics/anomalies',
+      '/api/v1/analytics/compare',
+      '/api/v1/analytics/overview',
+      '/api/v1/analytics/series/category-distribution',
+      '/api/v1/analytics/series/monthly-flow',
+      '/api/v1/analytics/series/net-worth-evolution',
+      '/api/v1/analytics/series/savings-progress',
       '/api/v1/auth/login',
       '/api/v1/auth/logout',
       '/api/v1/auth/me',
       '/api/v1/auth/register',
+      '/api/v1/balances',
+      '/api/v1/budgets',
+      '/api/v1/budgets/close-expired-periods',
+      '/api/v1/budgets/progress',
+      '/api/v1/budgets/{id}',
+      '/api/v1/budgets/{id}/close-period',
+      '/api/v1/budgets/{id}/progress',
+      '/api/v1/categories',
+      '/api/v1/categories/{id}',
+      '/api/v1/debts',
+      '/api/v1/debts/{id}',
+      '/api/v1/debts/{id}/amortization',
+      '/api/v1/debts/{id}/payments',
+      '/api/v1/debts/{id}/simulate',
+      '/api/v1/net-worth',
+      '/api/v1/notifications',
+      '/api/v1/notifications/evaluate',
+      '/api/v1/notifications/read-all',
+      '/api/v1/notifications/unread-count',
+      '/api/v1/notifications/{id}/read',
+      '/api/v1/preferences',
+      '/api/v1/recurring-executions',
+      '/api/v1/recurring-executions/{id}/confirm',
+      '/api/v1/recurring-executions/{id}/discard',
+      '/api/v1/recurring-rules',
+      '/api/v1/recurring-rules/generate-pending',
+      '/api/v1/recurring-rules/{id}',
+      '/api/v1/reports/annual/export',
+      '/api/v1/reports/catalog',
+      '/api/v1/reports/export',
+      '/api/v1/reports/exports',
+      '/api/v1/reports/exports/{id}/download',
+      '/api/v1/reports/exports/{id}/regenerate',
+      '/api/v1/reports/preview',
+      '/api/v1/savings-goals',
+      '/api/v1/savings-goals/{id}',
+      '/api/v1/savings-goals/{id}/contributions',
+      '/api/v1/savings-goals/{id}/withdrawals',
+      '/api/v1/transactions',
+      '/api/v1/transactions/{id}',
+      '/api/v1/transactions/{id}/publish',
+      '/api/v1/transactions/{id}/reverse',
+      '/api/v1/workspaces/current',
+      '/api/v1/workspaces/{workspaceId}',
+      '/api/v1/workspaces/{workspaceId}/members',
+      '/api/v1/workspaces/{workspaceId}/permissions',
+    ]);
+
+    expect(document.tags?.map((tag) => tag.name)).toEqual([
+      'Auth',
+      'Workspaces',
+      'Preferences',
+      'Accounts',
+      'Categories',
+      'Transactions',
+      'Balances',
+      'Budgets',
+      'Notifications',
+      'Debts',
+      'Savings Goals',
+      'Recurring Rules',
+      'Analytics',
+      'Reports',
     ]);
 
     const registerOp = document.paths['/api/v1/auth/register']?.post;
@@ -201,6 +276,47 @@ describe('Swagger / OpenAPI', () => {
       },
     });
     expect(meOp?.responses['429']).toBeDefined();
+
+    const currentWsOp = document.paths['/api/v1/workspaces/current']?.get;
+    expect(currentWsOp?.security).toEqual([{ sessionCookie: [] }]);
+    expect(currentWsOp?.responses['200']).toBeDefined();
+    expect(currentWsOp?.responses['403']).toBeDefined();
+
+    const patchWsOp = document.paths['/api/v1/workspaces/{workspaceId}']?.patch;
+    expect(patchWsOp?.security).toEqual([{ sessionCookie: [] }]);
+    expect(patchWsOp?.requestBody).toMatchObject({
+      content: {
+        'application/json': {
+          examples: {
+            actualizarNombreYMoneda: {
+              value: {
+                name: 'Finanzas Familiares',
+                baseCurrency: 'USD',
+                timezone: 'America/Mexico_City',
+              },
+            },
+          },
+        },
+      },
+    });
+    expect(patchWsOp?.responses['403']).toBeDefined();
+
+    const patchPrefsOp = document.paths['/api/v1/preferences']?.patch;
+    expect(patchPrefsOp?.security).toEqual([{ sessionCookie: [] }]);
+    expect(patchPrefsOp?.requestBody).toMatchObject({
+      content: {
+        'application/json': {
+          examples: {
+            temaOscuro: {
+              value: {
+                defaultCurrency: 'USD',
+                theme: 'dark',
+              },
+            },
+          },
+        },
+      },
+    });
   });
 
   it('mantiene la CSP estricta de Helmet en los endpoints de la API', async () => {
@@ -224,19 +340,28 @@ describe('Swagger / OpenAPI', () => {
   });
 
   it('desactiva Swagger por defecto en producción salvo SWAGGER_ENABLED=true', () => {
-    const prodEnvBase = {
-      NODE_ENV: 'production' as const,
-      DATABASE_URL: 'postgresql://prod:pass@prod-host:6543/db',
-      UPSTASH_REDIS_REST_URL: 'https://redis.upstash.io',
-      UPSTASH_REDIS_REST_TOKEN: 'token',
-    };
+    const previous = process.env.SWAGGER_ENABLED;
+    delete process.env.SWAGGER_ENABLED;
 
-    const defaultProd = new AppConfig(new ConfigService<Env, true>(validateEnv(prodEnvBase)));
-    expect(defaultProd.swaggerEnabled).toBe(false);
+    try {
+      const prodEnvBase = {
+        NODE_ENV: 'production' as const,
+        DATABASE_URL: 'postgresql://prod:pass@prod-host:6543/db',
+        UPSTASH_REDIS_REST_URL: 'https://redis.upstash.io',
+        UPSTASH_REDIS_REST_TOKEN: 'token',
+      };
 
-    const enabledProd = new AppConfig(
-      new ConfigService<Env, true>(validateEnv({ ...prodEnvBase, SWAGGER_ENABLED: 'true' })),
-    );
-    expect(enabledProd.swaggerEnabled).toBe(true);
+      const defaultProd = new AppConfig(new ConfigService<Env, true>(validateEnv(prodEnvBase)));
+      expect(defaultProd.swaggerEnabled).toBe(false);
+
+      const enabledProd = new AppConfig(
+        new ConfigService<Env, true>(validateEnv({ ...prodEnvBase, SWAGGER_ENABLED: 'true' })),
+      );
+      expect(enabledProd.swaggerEnabled).toBe(true);
+    } finally {
+      if (previous !== undefined) {
+        process.env.SWAGGER_ENABLED = previous;
+      }
+    }
   });
 });

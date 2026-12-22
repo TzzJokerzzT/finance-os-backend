@@ -15,6 +15,41 @@
       "when": 1796921837986,
       "tag": "0001_session_rotation",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797458533902,
+      "tag": "0002_tenancy_rbac_audit_preferences",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797463111159,
+      "tag": "0003_financial_engine_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797488382259,
+      "tag": "0004_planning_debts_goals_recurring",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797531266130,
+      "tag": "0005_analytics_alerts_center",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797949688741,
+      "tag": "0006_reports_exports_history",
+      "breakpoints": true
     }
   ]
 }

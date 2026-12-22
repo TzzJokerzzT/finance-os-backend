@@ -94,6 +94,49 @@ export class AppConfig {
     return !this.isProduction;
   }
 
+  /** `null` cuando Cloudflare R2 no está configurado. */
+  get r2(): {
+    accountId: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    bucket: string;
+    region: string;
+    endpoint: string;
+  } | null {
+    const accountId = this.config.get('R2_ACCOUNT_ID', { infer: true });
+    const accessKeyId = this.config.get('R2_ACCESS_KEY_ID', { infer: true });
+    const secretAccessKey = this.config.get('R2_SECRET_ACCESS_KEY', { infer: true });
+    const bucket = this.config.get('R2_BUCKET', { infer: true });
+    const region = this.config.get('R2_REGION', { infer: true }) || 'auto';
+
+    if (!accountId || !accessKeyId || !secretAccessKey || !bucket) {
+      return null;
+    }
+
+    return {
+      accountId,
+      accessKeyId,
+      secretAccessKey,
+      bucket,
+      region,
+      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+    };
+  }
+
+  get reports(): {
+    retentionDays: number;
+    presignedUrlTtlSeconds: number;
+    maxRows: number;
+    maxRangeDays: number;
+  } {
+    return {
+      retentionDays: this.config.get('REPORTS_RETENTION_DAYS', { infer: true }),
+      presignedUrlTtlSeconds: this.config.get('REPORTS_PRESIGNED_URL_TTL_SECONDS', { infer: true }),
+      maxRows: this.config.get('REPORTS_MAX_ROWS', { infer: true }),
+      maxRangeDays: this.config.get('REPORTS_MAX_RANGE_DAYS', { infer: true }),
+    };
+  }
+
   /** Cupo y ventana del perfil de rate limiting solicitado. */
   rateLimitFor(profile: RateLimitProfile): { limit: number; ttlMs: number } {
     const limits: Record<RateLimitProfile, number> = {

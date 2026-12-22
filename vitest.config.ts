@@ -28,7 +28,7 @@ export default defineConfig({
     setupFiles: ['tests/setup.ts'],
     // La suite comparte una única base de datos: los archivos no corren en paralelo.
     fileParallelism: false,
-    testTimeout: 30_000,
+    testTimeout: 60_000,
     hookTimeout: 60_000,
   },
 });

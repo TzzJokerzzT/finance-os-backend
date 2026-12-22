@@ -97,4 +97,41 @@ describe('Validación del entorno', () => {
     expect(validateEnv({ ...BASE, SWAGGER_ENABLED: '' }).SWAGGER_ENABLED).toBe('');
     expect(() => validateEnv({ ...BASE, SWAGGER_ENABLED: 'yes' })).toThrow(/SWAGGER_ENABLED/);
   });
+
+  it('aplica los valores por defecto de reportes y rechaza configuración parcial o plantillas de R2', () => {
+    const defaults = validateEnv(BASE);
+    expect(defaults.R2_REGION).toBe('auto');
+    expect(defaults.REPORTS_RETENTION_DAYS).toBe(90);
+    expect(defaults.REPORTS_PRESIGNED_URL_TTL_SECONDS).toBe(600);
+    expect(defaults.REPORTS_MAX_ROWS).toBe(50000);
+    expect(defaults.REPORTS_MAX_RANGE_DAYS).toBe(366);
+
+    expect(() =>
+      validateEnv({
+        ...BASE,
+        R2_ACCOUNT_ID: 'acc-123',
+        R2_BUCKET: 'finance-os',
+      }),
+    ).toThrow(/Configuración parcial de Cloudflare R2/);
+
+    expect(() =>
+      validateEnv({
+        ...BASE,
+        R2_ACCOUNT_ID: '<tu-account-id>',
+        R2_ACCESS_KEY_ID: 'key',
+        R2_SECRET_ACCESS_KEY: 'secret',
+        R2_BUCKET: 'finance-os',
+      }),
+    ).toThrow(/plantilla sin reemplazar/);
+
+    const fullR2 = validateEnv({
+      ...BASE,
+      R2_ACCOUNT_ID: 'acc-123',
+      R2_ACCESS_KEY_ID: 'key-123',
+      R2_SECRET_ACCESS_KEY: 'secret-123',
+      R2_BUCKET: 'finance-os',
+    });
+    expect(fullR2.R2_BUCKET).toBe('finance-os');
+    expect(fullR2.R2_REGION).toBe('auto');
+  });
 });

@@ -1,6 +1,6 @@
-export const WORKSPACE_ROLES = ['OWNER', 'ADMIN', 'MEMBER'] as const;
+import { WORKSPACE_ROLES, type WorkspaceRole } from '../../../../shared/domain/workspace-role.js';
 
-export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
+export { WORKSPACE_ROLES, type WorkspaceRole };
 
 export interface WorkspaceSummary {
   id: string;

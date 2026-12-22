@@ -1,16 +1,93 @@
 # Seguridad — slice de autenticación
 
-Alcance: registro, inicio de sesión, cierre de sesión y consulta de la sesión actual.
-El resto de módulos financieros no existe todavía.
+Alcance: autenticación, aislamiento por espacio de trabajo (tenencia), autorización RBAC (`OWNER`, `ADMIN`, `MEMBER`), preferencias base, auditoría, motor financiero de partida doble (cuentas, categorías, transacciones, ajustes, tarjetas y saldos), módulo de planificación (presupuestos, rollover, deudas, amortización, simulación, metas de ahorro y reglas recurrentes), módulo de analítica/dashboard (KPIs, series temporales, comparación de periodos, tendencias y detección de gastos inusuales) y centro de alertas/notificaciones.
+El asistente en lenguaje natural (`KAN-193`) y el resto de módulos de reportes y sincronización offline (`E5`-`E6`) quedan pendientes.
 
 ## Superficie expuesta
 
-| Ruta | Autenticación | Perfil de rate limiting |
+| Ruta | Autenticación / Permiso | Perfil de rate limiting |
 | --- | --- | --- |
 | `POST /api/v1/auth/register` | ninguna | `register` (5/min por defecto) |
 | `POST /api/v1/auth/login` | ninguna | `auth` (10/min por defecto) |
 | `POST /api/v1/auth/logout` | cookie de sesión | `auth` |
 | `GET /api/v1/auth/me` | cookie de sesión | `auth` |
+| `GET /api/v1/workspaces/current` | sesión + `workspace:read` | `global` |
+| `GET /api/v1/workspaces/:workspaceId` | sesión + membresía + `workspace:read` | `global` |
+| `PATCH /api/v1/workspaces/:workspaceId` | sesión + membresía + `workspace:update` | `global` |
+| `GET /api/v1/workspaces/:workspaceId/members` | sesión + membresía + `workspace:manage_members` | `global` |
+| `GET /api/v1/workspaces/:workspaceId/permissions` | sesión + membresía + `workspace:read` | `global` |
+| `GET /api/v1/preferences` | sesión + `preferences:read` | `global` |
+| `PATCH /api/v1/preferences` | sesión + `preferences:update` | `global` |
+| `GET /api/v1/accounts` | sesión + `accounts:read` | `global` |
+| `POST /api/v1/accounts` | sesión + `accounts:write` | `global` |
+| `GET /api/v1/accounts/:id` | sesión + `accounts:read` | `global` |
+| `PATCH /api/v1/accounts/:id` | sesión + `accounts:write` | `global` |
+| `POST /api/v1/accounts/:id/adjust` | sesión + `accounts:write` | `global` |
+| `POST /api/v1/accounts/:id/credit-card/purchase` | sesión + `transactions:write` | `global` |
+| `POST /api/v1/accounts/:id/credit-card/payment` | sesión + `transactions:write` | `global` |
+| `GET /api/v1/categories` | sesión + `categories:read` | `global` |
+| `POST /api/v1/categories` | sesión + `categories:write` | `global` |
+| `PATCH /api/v1/categories/:id` | sesión + `categories:write` | `global` |
+| `GET /api/v1/transactions` | sesión + `transactions:read` | `global` |
+| `GET /api/v1/transactions/:id` | sesión + `transactions:read` | `global` |
+| `POST /api/v1/transactions` | sesión + `transactions:write` | `global` |
+| `PATCH /api/v1/transactions/:id` | sesión + `transactions:write` | `global` |
+| `DELETE /api/v1/transactions/:id` | sesión + `transactions:write` | `global` |
+| `POST /api/v1/transactions/:id/publish` | sesión + `transactions:write` | `global` |
+| `POST /api/v1/transactions/:id/reverse` | sesión + `transactions:reverse` | `global` |
+| `GET /api/v1/balances` | sesión + `accounts:read` | `global` |
+| `GET /api/v1/net-worth` | sesión + `accounts:read` | `global` |
+| `GET /api/v1/budgets` | sesión + `budgets:read` | `global` |
+| `POST /api/v1/budgets` | sesión + `budgets:write` | `global` |
+| `GET /api/v1/budgets/progress` | sesión + `budgets:read` | `global` |
+| `POST /api/v1/budgets/close-expired-periods` | sesión + `budgets:write` | `global` |
+| `GET /api/v1/budgets/:id` | sesión + `budgets:read` | `global` |
+| `PATCH /api/v1/budgets/:id` | sesión + `budgets:write` | `global` |
+| `GET /api/v1/budgets/:id/progress` | sesión + `budgets:read` | `global` |
+| `POST /api/v1/budgets/:id/close-period` | sesión + `budgets:write` | `global` |
+| `GET /api/v1/notifications` | sesión + `notifications:read` | `global` |
+| `GET /api/v1/notifications/unread-count` | sesión + `notifications:read` | `global` |
+| `POST /api/v1/notifications` | sesión + `notifications:write` | `global` |
+| `POST /api/v1/notifications/evaluate` | sesión + `notifications:write` | `global` |
+| `PATCH /api/v1/notifications/read-all` | sesión + `notifications:read` | `global` |
+| `PATCH /api/v1/notifications/:id/read` | sesión + `notifications:read` | `global` |
+| `GET /api/v1/debts` | sesión + `debts:read` | `global` |
+| `POST /api/v1/debts` | sesión + `debts:write` | `global` |
+| `GET /api/v1/debts/:id` | sesión + `debts:read` | `global` |
+| `PATCH /api/v1/debts/:id` | sesión + `debts:write` | `global` |
+| `GET /api/v1/debts/:id/payments` | sesión + `debts:read` | `global` |
+| `POST /api/v1/debts/:id/payments` | sesión + `debts:write` | `global` |
+| `GET /api/v1/debts/:id/amortization` | sesión + `debts:read` | `global` |
+| `POST /api/v1/debts/:id/simulate` | sesión + `debts:read` | `global` |
+| `GET /api/v1/savings-goals` | sesión + `goals:read` | `global` |
+| `POST /api/v1/savings-goals` | sesión + `goals:write` | `global` |
+| `GET /api/v1/savings-goals/:id` | sesión + `goals:read` | `global` |
+| `PATCH /api/v1/savings-goals/:id` | sesión + `goals:write` | `global` |
+| `GET /api/v1/savings-goals/:id/contributions` | sesión + `goals:read` | `global` |
+| `POST /api/v1/savings-goals/:id/contributions` | sesión + `goals:write` | `global` |
+| `POST /api/v1/savings-goals/:id/withdrawals` | sesión + `goals:write` | `global` |
+| `GET /api/v1/recurring-rules` | sesión + `transactions:read` | `global` |
+| `POST /api/v1/recurring-rules` | sesión + `transactions:write` | `global` |
+| `POST /api/v1/recurring-rules/generate-pending` | sesión + `transactions:write` | `global` |
+| `GET /api/v1/recurring-rules/:id` | sesión + `transactions:read` | `global` |
+| `PATCH /api/v1/recurring-rules/:id` | sesión + `transactions:write` | `global` |
+| `GET /api/v1/recurring-executions` | sesión + `transactions:read` | `global` |
+| `POST /api/v1/recurring-executions/:id/confirm` | sesión + `transactions:write` | `global` |
+| `POST /api/v1/recurring-executions/:id/discard` | sesión + `transactions:write` | `global` |
+| `GET /api/v1/analytics/overview` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/analytics/series/monthly-flow` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/analytics/series/category-distribution` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/analytics/series/net-worth-evolution` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/analytics/series/savings-progress` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/analytics/compare` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/analytics/anomalies` | sesión + `analytics:read` | `global` |
+| `GET /api/v1/reports/catalog` | sesión + `reports:export` | `global` |
+| `POST /api/v1/reports/preview` | sesión + `reports:export` | `global` |
+| `POST /api/v1/reports/export` | sesión + `reports:export` | `global` |
+| `POST /api/v1/reports/annual/export` | sesión + `reports:export` | `global` |
+| `GET /api/v1/reports/exports` | sesión + `reports:export` | `global` |
+| `GET /api/v1/reports/exports/:id/download` | sesión + `reports:export` | `global` |
+| `POST /api/v1/reports/exports/:id/regenerate` | sesión + `reports:export` | `global` |
 
 Las rutas sin perfil propio consumen el límite `global`.
 
@@ -154,6 +231,37 @@ aplicación y por las migraciones.
 - CSRF: `SameSite=Lax` protege los POST de origen cruzado. No hay endpoints de escritura con
   efecto financiero todavía. Cuando existan, se añadirá verificación de origen y, si hace
   falta, token CSRF por sesión.
+
+### 11. Tenencia, RBAC y auditoría de accesos denegados
+
+- **Resolución server-side (`requireWorkspace`)**: el espacio activo y el rol se obtienen
+  siempre desde la base de datos a partir de `request.identity.user.id`. Los encabezados
+  (`x-workspace-id`), query params o cuerpos enviados por el cliente se ignoran; cuando una ruta
+  declara `:workspaceId`, se valida formato UUID y pertenencia explícita en `workspace_members`.
+- **Matriz declarativa RBAC (`src/shared/authz/permissions.ts`)**: define los permisos por rol
+  (`OWNER`, `ADMIN`, `MEMBER`) en un único punto y se aplica mediante `@Authorize(...)` y
+  `AuthorizationGuard`.
+- **Respuesta `403 FORBIDDEN` uniforme**: un espacio ajeno, un UUID inexistente, un parámetro
+  malformado o un rol insuficiente responden exactamente el mismo cuerpo (`403 FORBIDDEN`), sin
+  revelar existencia de otros workspaces ni su membresía.
+- **Auditoría (`audit_logs`)**: todo rechazo de `AuthorizationGuard` persiste un registro
+  append-only (`actor_user_id`, `workspace_id` solo cuando existe membresía verificada, `action`,
+  `resource`, `reason`, `ip_address`, `user_agent` truncado) sin correos, contraseñas, tokens ni
+  datos financieros.
+
+### 12. Exportaciones financieras en Cloudflare R2 y URLs prefirmadas
+
+- **Aislamiento por espacio de trabajo**: las claves de objetos siguen el prefijo
+  `reports/history/{workspaceId}/{exportId}.{ext}` y toda consulta de historial, descarga o
+  regeneración filtra obligatoriamente por el `workspaceId` resuelto desde la sesión.
+- **URLs prefirmadas efímeras**: nunca se persisten enlaces públicos ni permanentes. Cada
+  descarga (`GET /api/v1/reports/exports/:id/download`) revalida sesión, membresía, permiso
+  `reports:export` y vigencia del archivo (`expiresAt`, retención por defecto de 90 días), y
+  genera una URL prefirmada S3/R2 de corta duración (`REPORTS_PRESIGNED_URL_TTL_SECONDS`,
+  600 s por defecto).
+- **Límites defensivos**: cada exportación valida `REPORTS_MAX_RANGE_DAYS` (366 días) y
+  `REPORTS_MAX_ROWS` (50 000 filas), devolviendo `422` antes de generar archivos desmedidos en
+  entornos serverless. Cada generación y regeneración queda registrada en `audit_logs`.
 
 ## Pendientes conocidos
 
