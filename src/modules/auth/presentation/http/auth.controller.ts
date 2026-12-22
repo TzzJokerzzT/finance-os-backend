@@ -72,7 +72,12 @@ export class AuthController {
 
     setSessionCookie(this.config, response, result.session);
 
-    return { user: result.user, workspace: result.workspace };
+    return {
+      user: result.user,
+      workspace: result.workspace,
+      expiresAt: result.session.expiresAt.toISOString(),
+      idleTimeoutSeconds: this.config.sessionIdleTimeoutSeconds,
+    };
   }
 
   @Post('login')
@@ -93,13 +98,21 @@ export class AuthController {
 
     setSessionCookie(this.config, response, result.session);
 
-    return { user: result.user, workspace: result.workspace };
+    return {
+      user: result.user,
+      workspace: result.workspace,
+      expiresAt: result.session.expiresAt.toISOString(),
+      idleTimeoutSeconds: this.config.sessionIdleTimeoutSeconds,
+    };
   }
 
+  /**
+   * Idempotente: revoca la sesión si existe y está activa, limpia la cookie siempre y
+   * responde 204 incluso si no había cookie o la sesión ya expiró por inactividad.
+   */
   @Post('logout')
   @ApiLogoutDocs()
   @RateLimitProfileDecorator('auth')
-  @UseGuards(SessionGuard)
   @HttpCode(HttpStatus.NO_CONTENT)
   async logout(
     @Req() request: RequestWithIdentity,
@@ -107,7 +120,7 @@ export class AuthController {
   ): Promise<void> {
     const token = request.cookies?.[this.config.sessionCookieName];
 
-    if (token) {
+    if (typeof token === 'string' && token.length > 0) {
       await this.logoutUser.execute({ token });
     }
 

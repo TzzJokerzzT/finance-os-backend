@@ -62,8 +62,18 @@ export class AppConfig {
     return this.config.get('SESSION_COOKIE_NAME', { infer: true });
   }
 
+  /** Vida máxima absoluta de una sesión (techo de seguridad). */
   get sessionTtlMs(): number {
     return this.config.get('SESSION_TTL_DAYS', { infer: true }) * 24 * 60 * 60 * 1000;
+  }
+
+  /** TTL deslizante de inactividad en segundos (alineado con el frontend: 1800 s = 30 min). */
+  get sessionIdleTimeoutSeconds(): number {
+    return this.config.get('SESSION_IDLE_TIMEOUT_SECONDS', { infer: true });
+  }
+
+  get sessionIdleTimeoutMs(): number {
+    return this.sessionIdleTimeoutSeconds * 1000;
   }
 
   get sessionRotationGraceMs(): number {

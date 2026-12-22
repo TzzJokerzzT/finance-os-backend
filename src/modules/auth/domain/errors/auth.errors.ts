@@ -24,6 +24,14 @@ export class InvalidSessionError extends DomainError {
   }
 }
 
+export class SessionExpiredError extends DomainError {
+  readonly code = 'SESSION_EXPIRED';
+
+  constructor() {
+    super('La sesión expiró por inactividad');
+  }
+}
+
 export class SessionReuseDetectedError extends DomainError {
   readonly code = 'SESSION_REUSED';
 

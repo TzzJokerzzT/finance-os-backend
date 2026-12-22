@@ -1,6 +1,3 @@
-/** Se refresca `lastUsedAt` como máximo una vez por hora para no escribir en cada petición. */
-const TOUCH_INTERVAL_MS = 60 * 60 * 1000;
-
 /** Por qué dejó de valer una sesión. `reuse` es la señal de un token robado. */
 export type SessionRevocationReason = 'logout' | 'rotated' | 'reuse';
 
@@ -10,6 +7,7 @@ export interface SessionProps {
   tokenHash: string;
   expiresAt: Date;
   lastUsedAt: Date;
+  createdAt: Date;
   revokedAt: Date | null;
   revokedReason: SessionRevocationReason | null;
   rotatedAt: Date | null;
@@ -36,6 +34,7 @@ export class Session {
       tokenHash: input.tokenHash,
       expiresAt: input.expiresAt,
       lastUsedAt: input.now,
+      createdAt: input.now,
       revokedAt: null,
       revokedReason: null,
       rotatedAt: null,
@@ -63,6 +62,10 @@ export class Session {
 
   get expiresAt(): Date {
     return this.props.expiresAt;
+  }
+
+  get createdAt(): Date {
+    return this.props.createdAt;
   }
 
   get revokedAt(): Date | null {
@@ -97,12 +100,28 @@ export class Session {
     return this.props.revokedAt === null && this.props.expiresAt.getTime() > now.getTime();
   }
 
-  needsTouch(now: Date): boolean {
-    return now.getTime() - this.props.lastUsedAt.getTime() > TOUCH_INTERVAL_MS;
+  /**
+   * Indica si la sesión no fue revocada manualmente/por rotación pero venció por inactividad
+   * (o por alcanzar el techo máximo de vida).
+   */
+  isExpired(now: Date): boolean {
+    return this.props.revokedAt === null && this.props.expiresAt.getTime() <= now.getTime();
   }
 
-  touch(now: Date): void {
+  /**
+   * Registra actividad y extiende la expiración deslizante a `now + idleTimeoutMs`, sin
+   * superar el techo absoluto `createdAt + maxLifetimeMs` cuando se especifica.
+   */
+  extend(now: Date, idleTimeoutMs: number, maxLifetimeMs?: number): void {
     this.props.lastUsedAt = now;
+    let nextMs = now.getTime() + idleTimeoutMs;
+
+    if (maxLifetimeMs !== undefined) {
+      const absoluteCapMs = this.props.createdAt.getTime() + maxLifetimeMs;
+      nextMs = Math.min(nextMs, absoluteCapMs);
+    }
+
+    this.props.expiresAt = new Date(nextMs);
   }
 
   revoke(now: Date, reason: SessionRevocationReason): void {

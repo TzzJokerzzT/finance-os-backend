@@ -14,6 +14,7 @@ import {
   EmailAlreadyTakenError,
   InvalidCredentialsError,
   InvalidSessionError,
+  SessionExpiredError,
   SessionReuseDetectedError,
   WeakPasswordError,
 } from '../../src/modules/auth/domain/errors/auth.errors.js';
@@ -143,15 +144,16 @@ class SequentialIds implements IdGenerator {
   }
 }
 
-function build(graceMs = GRACE_MS) {
+const IDLE_MS = 30 * 60 * 1000;
+const MAX_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function build(graceMs = GRACE_MS, idleMs = IDLE_MS) {
   const users = new InMemoryUserRepository();
   const sessions = new InMemorySessionRepository();
   const tokens = new SequentialTokens();
   const ids = new SequentialIds();
   const clock = new MutableClock();
-  // TTL de una hora: la gracia de rotación (60 s) se mide con el reloj, así que el
-  // vencimiento de la sesión no debe interferir en los casos de reuso.
-  const issuer = new SessionIssuer(sessions, tokens, ids, clock, 3_600_000);
+  const issuer = new SessionIssuer(sessions, tokens, ids, clock, idleMs, MAX_TTL_MS);
   const workspaces = new InMemoryWorkspaceRepository();
 
   return {
@@ -161,7 +163,16 @@ function build(graceMs = GRACE_MS) {
     registerUser: new RegisterUserUseCase(users, hasher, ids, clock, issuer),
     login: new LoginUseCase(users, workspaces, hasher, issuer),
     logout: new LogoutUseCase(sessions, tokens, clock),
-    getCurrentUser: new GetCurrentUserUseCase(users, sessions, workspaces, tokens, clock, graceMs),
+    getCurrentUser: new GetCurrentUserUseCase(
+      users,
+      sessions,
+      workspaces,
+      tokens,
+      clock,
+      graceMs,
+      idleMs,
+      MAX_TTL_MS,
+    ),
   };
 }
 
@@ -196,7 +207,7 @@ describe('RegisterUserUseCase', () => {
 
     expect(result.user.email).toBe('ana@example.com');
     expect(result.workspace).toMatchObject({ role: 'OWNER' });
-    expect(result.session.expiresAt).toEqual(new Date('2026-01-01T01:00:00.000Z'));
+    expect(result.session.expiresAt).toEqual(new Date('2026-01-01T00:30:00.000Z'));
     expect(users.users).toHaveLength(1);
     expect(sessions.sessions).toHaveLength(1);
     // Lo que se persiste es el hash, nunca el token ni la contraseña.
@@ -346,5 +357,50 @@ describe('Rotación del token', () => {
     expect(rotated.user.email).toBe('otro@example.com');
     expect(context.sessions.sessions[0]?.revokedReason).toBeNull();
     expect(second.user.email).toBe('otro@example.com');
+  });
+});
+
+describe('Inactividad deslizante (30 min)', () => {
+  it('extiende expiresAt y lastUsedAt en cada petición autenticada antes del vencimiento', async () => {
+    const context = build();
+    const { token } = await registerFirst(context);
+
+    // Tras 20 minutos de inactividad, la sesión sigue vigente y se extiende otros 30 min.
+    context.clock.advance(20 * 60 * 1000);
+    const identity = await context.getCurrentUser.execute({ token });
+
+    expect(identity.idleTimeoutSeconds).toBe(1800);
+    expect(identity.expiresAt).toBe('2026-01-01T00:50:00.000Z');
+    expect(context.sessions.sessions[0]?.lastUsedAt).toEqual(new Date('2026-01-01T00:20:00.000Z'));
+    expect(context.sessions.sessions[0]?.expiresAt).toEqual(new Date('2026-01-01T00:50:00.000Z'));
+  });
+
+  it('rechaza con SessionExpiredError tras 30 minutos sin actividad sin revocar otras sesiones', async () => {
+    const context = build();
+    const { token: firstToken } = await registerFirst(context);
+
+    // Segunda sesión iniciada 25 minutos después (sigue viva cuando la primera vence).
+    context.clock.advance(25 * 60 * 1000);
+    const second = await context.login.execute({ ...CREDENTIALS, currentSessionToken: null });
+
+    // 6 minutos después: han pasado 31 min desde la primera sesión y solo 6 desde la segunda.
+    context.clock.advance(6 * 60 * 1000);
+
+    await expect(context.getCurrentUser.execute({ token: firstToken })).rejects.toBeInstanceOf(
+      SessionExpiredError,
+    );
+
+    // La expiración por inactividad no debe confundirse con reuso ni revocar la segunda sesión.
+    const active = await context.getCurrentUser.execute({ token: second.session.token });
+    expect(active.user.email).toBe('ana@example.com');
+  });
+
+  it('logout es idempotente ante sesión ya expirada o token desconocido', async () => {
+    const context = build();
+    const { token } = await registerFirst(context);
+    context.clock.advance(IDLE_MS + 1_000);
+
+    await expect(context.logout.execute({ token })).resolves.toBeUndefined();
+    await expect(context.logout.execute({ token: 'token-inexistente' })).resolves.toBeUndefined();
   });
 });

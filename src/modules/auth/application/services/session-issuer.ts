@@ -15,7 +15,8 @@ export class SessionIssuer {
     private readonly tokens: SessionTokenService,
     private readonly ids: IdGenerator,
     private readonly clock: Clock,
-    private readonly ttlMs: number,
+    private readonly idleTimeoutMs: number,
+    private readonly maxLifetimeMs?: number,
   ) {}
 
   /** Emite una sesión nueva sin tocar otras. */
@@ -35,7 +36,11 @@ export class SessionIssuer {
     const now = this.clock.now();
     const issued = this.tokens.issue();
     const sessionId = this.ids.generate();
-    const expiresAt = new Date(now.getTime() + this.ttlMs);
+    const effectiveTtlMs =
+      this.maxLifetimeMs !== undefined
+        ? Math.min(this.idleTimeoutMs, this.maxLifetimeMs)
+        : this.idleTimeoutMs;
+    const expiresAt = new Date(now.getTime() + effectiveTtlMs);
 
     await this.sessions.create(
       Session.start({

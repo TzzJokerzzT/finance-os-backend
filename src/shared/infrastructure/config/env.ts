@@ -80,6 +80,8 @@ export const envSchema = v.object({
     'fos_session',
   ),
   SESSION_TTL_DAYS: intFromEnv(30, { min: 1, max: 365 }),
+  /** Tiempo de inactividad deslizante tras el cual la sesión caduca (por defecto 30 minutos). */
+  SESSION_IDLE_TIMEOUT_SECONDS: intFromEnv(1800, { min: 1, max: 86400 }),
   /** Ventana en la que un token recién rotado no se considera robo (carreras del navegador). */
   SESSION_ROTATION_GRACE_SECONDS: intFromEnv(60, { min: 0, max: 3600 }),
   BCRYPT_COST: intFromEnv(12, { min: 10, max: 15 }),

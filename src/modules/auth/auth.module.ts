@@ -54,7 +54,15 @@ import { SessionGuard } from './presentation/http/session.guard.js';
         ids: IdGenerator,
         clock: Clock,
         config: AppConfig,
-      ): SessionIssuer => new SessionIssuer(sessions, tokens, ids, clock, config.sessionTtlMs),
+      ): SessionIssuer =>
+        new SessionIssuer(
+          sessions,
+          tokens,
+          ids,
+          clock,
+          config.sessionIdleTimeoutMs,
+          config.sessionTtlMs,
+        ),
     },
     {
       provide: RegisterUserUseCase,
@@ -111,6 +119,8 @@ import { SessionGuard } from './presentation/http/session.guard.js';
           tokens,
           clock,
           config.sessionRotationGraceMs,
+          config.sessionIdleTimeoutMs,
+          config.sessionTtlMs,
         ),
     },
     SessionGuard,

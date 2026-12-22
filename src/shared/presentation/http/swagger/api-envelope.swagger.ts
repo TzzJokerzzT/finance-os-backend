@@ -117,13 +117,21 @@ export function ApiForbiddenErrorResponse(): MethodDecorator & ClassDecorator {
 
 export function ApiUnauthorizedSessionResponse(): MethodDecorator & ClassDecorator {
   return ApiUnauthorizedResponse({
-    description: 'No hay cookie de sesión, la sesión expiró o se detectó reuso de un token rotado.',
+    description:
+      'No hay cookie de sesión, la sesión expiró por inactividad (`SESSION_EXPIRED`) o se detectó reuso de un token rotado (`SESSION_REUSED`).',
     content: apiErrorResponseContent({
       sinSesion: {
         summary: 'Cookie ausente o sesión inválida',
         value: apiErrorExample({
           code: 'UNAUTHENTICATED',
           message: 'Se requiere una sesión activa.',
+        }),
+      },
+      sesionExpirada: {
+        summary: 'Sesión expirada por inactividad (30 min sin peticiones autenticadas)',
+        value: apiErrorExample({
+          code: 'SESSION_EXPIRED',
+          message: 'La sesión expiró por inactividad. Inicia sesión de nuevo.',
         }),
       },
       sesionReusada: {
