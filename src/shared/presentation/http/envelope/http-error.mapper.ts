@@ -16,6 +16,10 @@ const DOMAIN_ERROR_CATALOG: Record<string, HttpErrorDescriptor> = {
     status: 401,
     message: 'La sesión fue reemplazada. Inicia sesión de nuevo.',
   },
+  SESSION_EXPIRED: {
+    status: 401,
+    message: 'La sesión expiró por inactividad. Inicia sesión de nuevo.',
+  },
   UNAUTHENTICATED: { status: 401, message: 'La sesión no es válida o expiró.' },
   INVALID_EMAIL: { status: 400, message: 'El correo no tiene un formato válido.' },
   WEAK_PASSWORD: { status: 400, message: 'La contraseña no cumple la política mínima.' },

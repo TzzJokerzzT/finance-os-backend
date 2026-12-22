@@ -14,6 +14,7 @@ const SESSION_COLUMNS = {
   tokenHash: sessions.tokenHash,
   expiresAt: sessions.expiresAt,
   lastUsedAt: sessions.lastUsedAt,
+  createdAt: sessions.createdAt,
   revokedAt: sessions.revokedAt,
   revokedReason: sessions.revokedReason,
   rotatedAt: sessions.rotatedAt,
@@ -33,6 +34,7 @@ export class DrizzleSessionRepository implements SessionRepository {
       tokenHash: session.tokenHash,
       expiresAt: session.expiresAt,
       lastUsedAt: session.lastUsedAt,
+      createdAt: session.createdAt,
       revokedAt: session.revokedAt,
       revokedReason: session.revokedReason,
       rotatedAt: session.rotatedAt,
@@ -63,6 +65,7 @@ export class DrizzleSessionRepository implements SessionRepository {
     await this.db
       .update(sessions)
       .set({
+        expiresAt: session.expiresAt,
         revokedAt: session.revokedAt,
         revokedReason: session.revokedReason,
         rotatedAt: session.rotatedAt,

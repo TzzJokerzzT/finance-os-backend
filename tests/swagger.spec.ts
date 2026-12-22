@@ -239,16 +239,7 @@ describe('Swagger / OpenAPI', () => {
     const logoutOp = document.paths['/api/v1/auth/logout']?.post;
     expect(logoutOp?.security).toEqual([{ sessionCookie: [] }]);
     expect(logoutOp?.responses['204']).toBeDefined();
-    expect(logoutOp?.responses['401']).toMatchObject({
-      content: {
-        'application/json': {
-          examples: {
-            sinSesion: { value: { status: 'error', data: null } },
-            sesionReusada: { value: { status: 'error', data: null } },
-          },
-        },
-      },
-    });
+    expect(logoutOp?.responses['401']).toBeUndefined();
     expect(logoutOp?.responses['429']).toBeDefined();
 
     const meOp = document.paths['/api/v1/auth/me']?.get;
@@ -260,6 +251,10 @@ describe('Swagger / OpenAPI', () => {
             example: {
               status: 'success',
               message: AUTH_MESSAGES.sessionActive,
+              data: {
+                expiresAt: expect.any(String),
+                idleTimeoutSeconds: 1800,
+              },
             },
           },
         },
@@ -270,6 +265,13 @@ describe('Swagger / OpenAPI', () => {
         'application/json': {
           examples: {
             sinSesion: { value: { status: 'error', data: null } },
+            sesionExpirada: {
+              value: {
+                status: 'error',
+                data: null,
+                errors: { code: 'SESSION_EXPIRED', fields: null },
+              },
+            },
             sesionReusada: { value: { status: 'error', data: null } },
           },
         },

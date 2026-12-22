@@ -52,6 +52,14 @@ function sessionCookieOf(response: { headers: Record<string, unknown> }): string
   return sessionSetCookie(response).split(';')[0] as string;
 }
 
+function cookieMaxAgeSeconds(response: { headers: Record<string, unknown> }): number {
+  const match = /Max-Age=(\d+)/i.exec(sessionSetCookie(response));
+  if (!match?.[1]) {
+    throw new Error('La cookie de sesión no incluyó Max-Age.');
+  }
+  return Number(match[1]);
+}
+
 async function countSessions(context: TestApp): Promise<number> {
   const rows = await context.db.select({ id: sessions.id }).from(sessions);
   return rows.length;
@@ -88,6 +96,8 @@ describe('Autenticación', () => {
       });
       expect(response.body.data.user.id).toEqual(expect.any(String));
       expect(response.body.data.workspace).toMatchObject({ role: 'OWNER' });
+      expect(response.body.data.idleTimeoutSeconds).toBe(1800);
+      expect(Number.isNaN(Date.parse(response.body.data.expiresAt))).toBe(false);
 
       // Ni la contraseña ni el hash salen del servidor.
       expect(JSON.stringify(response.body)).not.toContain(REGISTRATION.password);
@@ -98,6 +108,9 @@ describe('Autenticación', () => {
       expect(setCookie).toContain('HttpOnly');
       expect(setCookie).toContain('SameSite=Lax');
       expect(setCookie).toContain('Path=/');
+      expect(cookieMaxAgeSeconds(response)).toBeGreaterThanOrEqual(1790);
+      expect(cookieMaxAgeSeconds(response)).toBeLessThanOrEqual(1800);
+      expect(setCookie).toContain('Expires=');
       // NODE_ENV=test no es HTTPS: la cookie no puede exigir Secure o el navegador la descarta.
       expect(setCookie).not.toContain('Secure');
       expect(cookie.length).toBeGreaterThan(SESSION_COOKIE.length + 20);
@@ -225,6 +238,10 @@ describe('Autenticación', () => {
         message: 'Sesión iniciada correctamente',
       });
       expect(response.body.data.user).toMatchObject({ email: 'ana.perez@example.com' });
+      expect(response.body.data.idleTimeoutSeconds).toBe(1800);
+      expect(Number.isNaN(Date.parse(response.body.data.expiresAt))).toBe(false);
+      expect(cookieMaxAgeSeconds(response)).toBeGreaterThanOrEqual(1790);
+      expect(cookieMaxAgeSeconds(response)).toBeLessThanOrEqual(1800);
       sessionCookieOf(response);
 
       expect(await countSessions(context)).toBe(before + 1);
@@ -275,6 +292,10 @@ describe('Autenticación', () => {
       expect(response.body).toMatchObject({ status: 'success', message: 'Sesión activa' });
       expect(response.body.data.user.email).toBe('ana.perez@example.com');
       expect(response.body.data.workspace).toMatchObject({ role: 'OWNER' });
+      expect(response.body.data.idleTimeoutSeconds).toBe(1800);
+      expect(Number.isNaN(Date.parse(response.body.data.expiresAt))).toBe(false);
+      expect(cookieMaxAgeSeconds(response)).toBeGreaterThanOrEqual(1790);
+      expect(cookieMaxAgeSeconds(response)).toBeLessThanOrEqual(1800);
     });
 
     it('rechaza solicitudes sin cookie o con un token inválido', async () => {
@@ -313,6 +334,139 @@ describe('Autenticación', () => {
       expect((sessionRows[0] as { revokedAt: Date | null }).revokedAt).not.toBeNull();
 
       await request(server(context)).get(`${API}/me`).set('Cookie', cookie).expect(401);
+    });
+
+    it('es idempotente: responde 204 y limpia cookie si no hay cookie, ya expiró o se llama dos veces', async () => {
+      // Sin cookie
+      const noCookie = await request(server(context)).post(`${API}/logout`).expect(204);
+      expect(noCookie.text).toBe('');
+      expect(sessionSetCookie(noCookie)).toContain('1970');
+
+      // Con sesión activa: primera y segunda llamada (dos pestañas) devuelven 204
+      const registered = await register(context).expect(201);
+      const cookie = sessionCookieOf(registered);
+      await request(server(context)).post(`${API}/logout`).set('Cookie', cookie).expect(204);
+      const secondTab = await request(server(context))
+        .post(`${API}/logout`)
+        .set('Cookie', cookie)
+        .expect(204);
+      expect(sessionSetCookie(secondTab)).toContain('1970');
+
+      // Con sesión expirada por inactividad: devuelve 204 y limpia cookie
+      const loggedIn = await login(context, 'ana.perez@example.com', REGISTRATION.password).expect(
+        200,
+      );
+      const expiredCookie = sessionCookieOf(loggedIn);
+      await context.db.execute(
+        sql`update sessions set expires_at = now() - interval '1 minute' where revoked_at is null`,
+      );
+
+      const expiredLogout = await request(server(context))
+        .post(`${API}/logout`)
+        .set('Cookie', expiredCookie)
+        .expect(204);
+      expect(sessionSetCookie(expiredLogout)).toContain('1970');
+    });
+  });
+
+  describe('inactividad deslizante de 30 minutos', () => {
+    it('extiende expiresAt y refresca la cookie al recibir actividad antes de los 30 minutos', async () => {
+      const registered = await register(context).expect(201);
+      const cookie = sessionCookieOf(registered);
+
+      // Simulamos 28 minutos de inactividad (faltan 2 minutos para expirar)
+      await context.db.execute(
+        sql`update sessions set last_used_at = now() - interval '28 minutes', expires_at = now() + interval '2 minutes'`,
+      );
+      const [beforeRow] = await context.db
+        .select({ expiresAt: sessions.expiresAt, lastUsedAt: sessions.lastUsedAt })
+        .from(sessions);
+      const beforeExpiresMs = (beforeRow as { expiresAt: Date }).expiresAt.getTime();
+
+      // Una petición a un endpoint protegido de negocio también extiende la sesión y refresca cookie
+      const wsRes = await request(server(context))
+        .get('/api/v1/workspaces/current')
+        .set('Cookie', cookie)
+        .expect(200);
+      expect(cookieMaxAgeSeconds(wsRes)).toBeGreaterThanOrEqual(1790);
+      expect(cookieMaxAgeSeconds(wsRes)).toBeLessThanOrEqual(1800);
+
+      // Y GET /auth/me devuelve el nuevo expiresAt ~30 minutos en el futuro
+      const meRes = await request(server(context))
+        .get(`${API}/me`)
+        .set('Cookie', cookie)
+        .expect(200);
+
+      const extendedMs = Date.parse(meRes.body.data.expiresAt);
+      expect(extendedMs - beforeExpiresMs).toBeGreaterThan(25 * 60 * 1000);
+      expect(meRes.body.data.idleTimeoutSeconds).toBe(1800);
+      expect(cookieMaxAgeSeconds(meRes)).toBeGreaterThanOrEqual(1790);
+      expect(cookieMaxAgeSeconds(meRes)).toBeLessThanOrEqual(1800);
+      expect(sessionSetCookie(meRes)).toContain('HttpOnly');
+      expect(sessionSetCookie(meRes)).toContain('SameSite=Lax');
+
+      const [afterRow] = await context.db.select({ expiresAt: sessions.expiresAt }).from(sessions);
+      expect((afterRow as { expiresAt: Date }).expiresAt.toISOString()).toBe(
+        meRes.body.data.expiresAt,
+      );
+    });
+
+    it('rechaza con 401 SESSION_EXPIRED tras 30 minutos sin actividad sin rotar cookie ni revocar otras sesiones', async () => {
+      const first = await register(context).expect(201);
+      const expiredCookie = sessionCookieOf(first);
+
+      // Simulamos 31 minutos de inactividad en la primera sesión
+      await context.db.execute(
+        sql`update sessions set last_used_at = now() - interval '31 minutes', expires_at = now() - interval '1 minute'`,
+      );
+
+      // Abrimos una segunda sesión limpia (otro dispositivo)
+      const second = await login(context, 'ana.perez@example.com', REGISTRATION.password).expect(
+        200,
+      );
+      const activeCookie = sessionCookieOf(second);
+
+      const expiredResponse = await request(server(context))
+        .get(`${API}/me`)
+        .set('Cookie', expiredCookie)
+        .expect(401);
+
+      expect(expiredResponse.body).toEqual({
+        status: 'error',
+        data: null,
+        message: 'La sesión expiró por inactividad. Inicia sesión de nuevo.',
+        errors: { code: 'SESSION_EXPIRED', fields: null },
+      });
+      // No emite ni rota cookie cuando la sesión ya expiró
+      expect(expiredResponse.headers['set-cookie']).toBeUndefined();
+
+      // La segunda sesión del usuario sigue funcionando sin verse afectada
+      await request(server(context)).get(`${API}/me`).set('Cookie', activeCookie).expect(200);
+    });
+
+    it('peticiones concurrentes legítimas del dashboard no disparan SESSION_REUSED', async () => {
+      // Pool > 1 para simular múltiples invocaciones concurrentes sin pipelining sobre max=1.
+      const concurrent = await createTestApp({ config: { DB_POOL_MAX: 4 } });
+
+      try {
+        const registered = await register(concurrent).expect(201);
+        const cookie = sessionCookieOf(registered);
+
+        const responses = await Promise.all([
+          request(server(concurrent)).get(`${API}/me`).set('Cookie', cookie),
+          request(server(concurrent)).get('/api/v1/workspaces/current').set('Cookie', cookie),
+          request(server(concurrent)).get('/api/v1/preferences').set('Cookie', cookie),
+          request(server(concurrent)).get(`${API}/me`).set('Cookie', cookie),
+        ]);
+
+        for (const res of responses) {
+          expect(res.status).toBe(200);
+          expect(cookieMaxAgeSeconds(res)).toBeGreaterThanOrEqual(1790);
+          expect(cookieMaxAgeSeconds(res)).toBeLessThanOrEqual(1800);
+        }
+      } finally {
+        await concurrent.close();
+      }
     });
   });
 

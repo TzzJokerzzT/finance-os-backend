@@ -128,9 +128,16 @@ responder de inmediato delata que el correo no existe).
 ### 3. Robo o falsificación de la cookie de sesión
 
 - Mitigación: la cookie es `HttpOnly` (JavaScript no la lee), `SameSite=Lax` (bloquea envíos
-  cruzados por POST), `Secure` en producción, `Path=/` y con expiración alineada al TTL de la
-  sesión. El token son 32 bytes aleatorios; no se acepta ningún identificador de sesión
-  provisto por el cliente.
+  cruzados por POST), `Secure` en producción, `Path=/` y con `Max-Age`/`Expires` alineados al
+  TTL deslizante de inactividad (`SESSION_IDLE_TIMEOUT_SECONDS`, 1800 s = 30 min por defecto,
+  con techo absoluto de `SESSION_TTL_DAYS` = 30 días). El token son 32 bytes aleatorios; no se
+  acepta ningún identificador de sesión provisto por el cliente.
+- Cada petición autenticada válida actualiza `last_used_at`, extiende `expires_at` a
+  `ahora + 30 min` y refresca la cookie sin rotar el token (así las peticiones concurrentes
+  legítimas del dashboard no disparan `SESSION_REUSED`).
+- Una sesión sin actividad durante 30 minutos responde `401 SESSION_EXPIRED` sin rotar cookie
+  ni revocar otras sesiones. `POST /api/v1/auth/logout` es idempotente (`204`) incluso sin
+  cookie o con sesión ya expirada.
 - Un token inventado no autentica porque la búsqueda es por hash exacto y solo considera
   sesiones no revocadas y no expiradas.
 
