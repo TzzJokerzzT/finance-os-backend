@@ -215,6 +215,57 @@ const DOMAIN_ERROR_CATALOG: Record<string, HttpErrorDescriptor> = {
     status: 422,
     message: 'No es posible generar un reporte anual para un año futuro.',
   },
+  FILE_TOO_LARGE: {
+    status: 422,
+    message: 'El archivo supera el tamaño máximo permitido.',
+  },
+  UNSUPPORTED_FILE_TYPE: {
+    status: 422,
+    message: 'El tipo de archivo no está permitido.',
+  },
+  INVALID_FILE_CONTENT: {
+    status: 422,
+    message: 'El archivo está corrupto o su contenido real no coincide con un formato válido.',
+  },
+  MALICIOUS_FILE_DETECTED: {
+    status: 422,
+    message:
+      'El archivo fue rechazado por contener código activo, scripts o contenido potencialmente malicioso.',
+  },
+  ATTACHMENT_NOT_FOUND: {
+    status: 404,
+    message: 'El adjunto solicitado no existe en este espacio de trabajo.',
+  },
+  ATTACHMENT_LIMIT_EXCEEDED: {
+    status: 422,
+    message: 'El movimiento ya alcanzó el número máximo de adjuntos permitido.',
+  },
+  ATTACHMENT_UPLOAD_EXPIRED: {
+    status: 410,
+    message:
+      'La ventana temporal de subida expiró o el archivo no se subió a R2. Solicita una nueva URL.',
+  },
+  ATTACHMENT_NOT_ALLOWED_FOR_TRANSACTION: {
+    status: 422,
+    message:
+      'Solo se permiten adjuntos en movimientos de ingreso, gasto, transferencia o ajuste de saldo.',
+  },
+  ATTACHMENT_TRANSACTION_REVERSED: {
+    status: 409,
+    message: 'No se pueden agregar ni eliminar adjuntos en un movimiento revertido.',
+  },
+  AVATAR_UPLOAD_NOT_FOUND: {
+    status: 410,
+    message: 'No se encontró la foto temporal en R2 o el enlace expiró. Solicita una nueva subida.',
+  },
+  INVALID_CURRENT_PASSWORD: {
+    status: 400,
+    message: 'La contraseña actual no es correcta.',
+  },
+  SAME_PASSWORD_NOT_ALLOWED: {
+    status: 400,
+    message: 'La nueva contraseña debe ser diferente a la contraseña actual.',
+  },
 };
 
 export function describeDomainError(error: DomainError): HttpErrorDescriptor {

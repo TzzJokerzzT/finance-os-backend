@@ -10,6 +10,8 @@ import { resolveMigrationUrl } from '../src/shared/infrastructure/database/conne
 const REQUIRED_COLUMNS: ReadonlyArray<readonly [table: string, column: string]> = [
   ['users', 'email'],
   ['users', 'password_hash'],
+  ['users', 'avatar_key'],
+  ['users', 'avatar_updated_at'],
   ['sessions', 'revoked_reason'],
   ['sessions', 'rotated_to_id'],
   ['workspaces', 'base_currency'],
@@ -43,6 +45,9 @@ const REQUIRED_COLUMNS: ReadonlyArray<readonly [table: string, column: string]> 
   ['report_exports', 'storage_key'],
   ['report_exports', 'filters_json'],
   ['report_exports', 'expires_at'],
+  ['transaction_attachments', 'staging_key'],
+  ['transaction_attachments', 'storage_key'],
+  ['transaction_attachments', 'sha256'],
 ];
 
 /**
