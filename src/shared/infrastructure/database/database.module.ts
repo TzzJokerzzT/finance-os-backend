@@ -9,6 +9,37 @@ export const PG_CLIENT = Symbol('PG_CLIENT');
 
 export type Database = PostgresJsDatabase<typeof schema>;
 
+export interface PostgresPoolConfig {
+  dbPoolMax: number;
+  dbSsl: 'require' | 'disable';
+}
+
+/**
+ * Opciones defensivas de `postgres.js` para Supabase Supavisor (Transaction Pooler :6543)
+ * sobre Vercel Fluid Compute:
+ * - `max_pipeline: 1`: desactiva el pipelining (100 por defecto en postgres@4), incompatible
+ *   con poolers en modo transacción y causante de sockets colgados tras ráfagas concurrentes.
+ * - `prepare: false`: los poolers en modo transacción rechazan prepared statements.
+ * - `idle_timeout` y `max_lifetime`: evitan sockets half-open cuando Vercel congela/recicla
+ *   instancias o Supavisor cierra conexiones ociosas.
+ * - `connect_timeout`, `query_timeout`, `queue_timeout`: fallan rápido en lugar de colgar
+ *   la función serverless hasta el timeout de 300 s de Vercel.
+ */
+export function buildPostgresOptions(config: PostgresPoolConfig) {
+  return {
+    max: config.dbPoolMax,
+    max_pipeline: 1,
+    prepare: false,
+    ssl: config.dbSsl === 'require' ? ('require' as const) : (false as const),
+    idle_timeout: 20,
+    connect_timeout: 10,
+    query_timeout: 30,
+    queue_timeout: 15,
+    max_lifetime: 300,
+    keep_alive: 30,
+  };
+}
+
 @Injectable()
 export class DatabaseLifecycle implements OnApplicationShutdown {
   constructor(@Inject(PG_CLIENT) private readonly client: postgres.Sql) {}
@@ -25,15 +56,7 @@ export class DatabaseLifecycle implements OnApplicationShutdown {
       provide: PG_CLIENT,
       inject: [AppConfig],
       useFactory: (config: AppConfig): postgres.Sql =>
-        postgres(config.databaseUrl, {
-          // En Vercel cada instancia abre su propio pool: hay que mantenerlo mínimo
-          // porque la cadena pooled del proveedor ya multiplexa las conexiones.
-          max: config.dbPoolMax,
-          ssl: config.dbSsl === 'require' ? 'require' : false,
-          // Los poolers en modo transacción (Supavisor, PgBouncer) rechazan
-          // prepared statements, y postgres.js los usa por defecto.
-          prepare: false,
-        }),
+        postgres(config.databaseUrl, buildPostgresOptions(config)),
     },
     {
       provide: DRIZZLE,
