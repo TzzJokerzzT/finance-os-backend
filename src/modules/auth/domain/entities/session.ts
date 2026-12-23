@@ -1,5 +1,5 @@
 /** Por qué dejó de valer una sesión. `reuse` es la señal de un token robado. */
-export type SessionRevocationReason = 'logout' | 'rotated' | 'reuse';
+export type SessionRevocationReason = 'logout' | 'rotated' | 'reuse' | 'password_changed';
 
 export interface SessionProps {
   id: string;

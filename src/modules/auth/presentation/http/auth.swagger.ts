@@ -44,6 +44,14 @@ const publicUserSchema: SchemaObject = {
       type: 'string',
       example: 'Ana Pérez',
     },
+    avatarUrl: {
+      type: 'string',
+      format: 'uri',
+      nullable: true,
+      description:
+        'URL prefirmada temporal de la foto de perfil en Cloudflare R2 (o null si no tiene).',
+      example: null,
+    },
     createdAt: {
       type: 'string',
       format: 'date-time',
@@ -100,6 +108,7 @@ const SESSION_IDENTITY_EXAMPLE = {
     id: '0195c3a8-7b1e-7a2c-9d4e-123456789abc',
     email: 'ana.perez@example.com',
     displayName: 'Ana Pérez',
+    avatarUrl: null,
     createdAt: '2026-12-15T18:30:00.000Z',
   },
   workspace: {

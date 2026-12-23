@@ -123,6 +123,9 @@ export type ReportFormat = (typeof reportFormat.enumValues)[number];
 export const reportExportStatus = pgEnum('report_export_status', ['READY', 'EXPIRED', 'FAILED']);
 export type ReportExportStatus = (typeof reportExportStatus.enumValues)[number];
 
+export const attachmentStatus = pgEnum('attachment_status', ['PENDING', 'CONFIRMED', 'REJECTED']);
+export type AttachmentStatus = (typeof attachmentStatus.enumValues)[number];
+
 export const savingsGoalStatus = pgEnum('savings_goal_status', [
   'ACTIVE',
   'COMPLETED',
@@ -174,6 +177,8 @@ export const users = pgTable(
     email: text('email').notNull(),
     passwordHash: text('password_hash').notNull(),
     displayName: text('display_name').notNull(),
+    avatarKey: text('avatar_key'),
+    avatarUpdatedAt: timestamp('avatar_updated_at', { withTimezone: true }),
     ...auditColumns,
   },
   (table) => [uniqueIndex('users_email_unique').on(table.email)],
@@ -838,6 +843,39 @@ export const reportExports = pgTable(
   ],
 );
 
+export const transactionAttachments = pgTable(
+  'transaction_attachments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    workspaceId: uuid('workspace_id')
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    transactionId: uuid('transaction_id')
+      .notNull()
+      .references(() => transactions.id, { onDelete: 'cascade' }),
+    uploadedBy: uuid('uploaded_by').references(() => users.id, { onDelete: 'set null' }),
+    status: attachmentStatus('status').notNull().default('PENDING'),
+    originalFilename: text('original_filename').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull().default(0),
+    sha256: text('sha256'),
+    stagingKey: text('staging_key').notNull(),
+    storageKey: text('storage_key'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    confirmedAt: timestamp('confirmed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('transaction_attachments_staging_key_unique').on(table.stagingKey),
+    uniqueIndex('transaction_attachments_storage_key_unique').on(table.storageKey),
+    index('transaction_attachments_tx_status_index').on(
+      table.workspaceId,
+      table.transactionId,
+      table.status,
+    ),
+  ],
+);
+
 export const schema = {
   users,
   workspaces,
@@ -850,6 +888,7 @@ export const schema = {
   categories,
   transactions,
   transactionTags,
+  transactionAttachments,
   journalEntries,
   budgets,
   budgetRollovers,

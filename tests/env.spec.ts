@@ -106,6 +106,11 @@ describe('Validación del entorno', () => {
     expect(defaults.REPORTS_PRESIGNED_URL_TTL_SECONDS).toBe(600);
     expect(defaults.REPORTS_MAX_ROWS).toBe(50000);
     expect(defaults.REPORTS_MAX_RANGE_DAYS).toBe(366);
+    expect(defaults.UPLOAD_PRESIGNED_URL_TTL_SECONDS).toBe(300);
+    expect(defaults.MEDIA_PRESIGNED_URL_TTL_SECONDS).toBe(600);
+    expect(defaults.ATTACHMENTS_MAX_SIZE_BYTES).toBe(10_485_760);
+    expect(defaults.ATTACHMENTS_MAX_PER_TRANSACTION).toBe(5);
+    expect(defaults.AVATAR_MAX_SIZE_BYTES).toBe(5_242_880);
 
     expect(() =>
       validateEnv({

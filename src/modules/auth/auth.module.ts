@@ -3,6 +3,10 @@ import type { Clock } from '../../shared/application/ports/clock.port.js';
 import { CLOCK } from '../../shared/application/ports/clock.port.js';
 import type { IdGenerator } from '../../shared/application/ports/id-generator.port.js';
 import { ID_GENERATOR } from '../../shared/application/ports/id-generator.port.js';
+import {
+  OBJECT_STORAGE_PORT,
+  type ObjectStoragePort,
+} from '../../shared/application/ports/object-storage.port.js';
 import { SystemClock } from '../../shared/infrastructure/clock/system-clock.js';
 import { AppConfig } from '../../shared/infrastructure/config/app-config.js';
 import { CryptoIdGenerator } from '../../shared/infrastructure/ids/crypto-id-generator.js';
@@ -77,13 +81,30 @@ import { SessionGuard } from './presentation/http/session.guard.js';
     },
     {
       provide: LoginUseCase,
-      inject: [USER_REPOSITORY, WORKSPACE_REPOSITORY, PASSWORD_HASHER, SessionIssuer],
+      inject: [
+        USER_REPOSITORY,
+        WORKSPACE_REPOSITORY,
+        PASSWORD_HASHER,
+        SessionIssuer,
+        OBJECT_STORAGE_PORT,
+        AppConfig,
+      ],
       useFactory: (
         users: UserRepository,
         workspaces: WorkspaceRepository,
         hasher: PasswordHasher,
         sessions: SessionIssuer,
-      ): LoginUseCase => new LoginUseCase(users, workspaces, hasher, sessions),
+        storage: ObjectStoragePort,
+        config: AppConfig,
+      ): LoginUseCase =>
+        new LoginUseCase(
+          users,
+          workspaces,
+          hasher,
+          sessions,
+          storage,
+          config.media.downloadPresignedUrlTtlSeconds,
+        ),
     },
     {
       provide: LogoutUseCase,
@@ -103,6 +124,7 @@ import { SessionGuard } from './presentation/http/session.guard.js';
         SESSION_TOKEN_SERVICE,
         CLOCK,
         AppConfig,
+        OBJECT_STORAGE_PORT,
       ],
       useFactory: (
         users: UserRepository,
@@ -111,6 +133,7 @@ import { SessionGuard } from './presentation/http/session.guard.js';
         tokens: SessionTokenService,
         clock: Clock,
         config: AppConfig,
+        storage: ObjectStoragePort,
       ): GetCurrentUserUseCase =>
         new GetCurrentUserUseCase(
           users,
@@ -121,12 +144,19 @@ import { SessionGuard } from './presentation/http/session.guard.js';
           config.sessionRotationGraceMs,
           config.sessionIdleTimeoutMs,
           config.sessionTtlMs,
+          storage,
+          config.media.downloadPresignedUrlTtlSeconds,
         ),
     },
     SessionGuard,
   ],
-  // `SessionGuard` y la resolución de identidad se reutilizan en los módulos
-  // financieros que llegan después.
-  exports: [SessionGuard, GetCurrentUserUseCase],
+  exports: [
+    SessionGuard,
+    GetCurrentUserUseCase,
+    USER_REPOSITORY,
+    SESSION_REPOSITORY,
+    PASSWORD_HASHER,
+    SessionIssuer,
+  ],
 })
 export class AuthModule {}

@@ -23,6 +23,7 @@ import {
 } from '../../../../shared/presentation/http/swagger/api-envelope.swagger.js';
 import { SESSION_COOKIE_AUTH } from '../../../../shared/presentation/http/swagger/setup-swagger.js';
 import { TRANSACTION_STATUSES, TRANSACTION_TYPES } from '../../domain/entities/transaction.js';
+import { ATTACHMENT_VIEW_EXAMPLE, transactionAttachmentViewSchema } from './attachments.swagger.js';
 import { TRANSACTIONS_MESSAGES } from './transactions.messages.js';
 
 const journalEntrySchema: SchemaObject = {
@@ -86,6 +87,16 @@ export const transactionViewSchema: SchemaObject = {
     reversedAt: { type: 'string', format: 'date-time', nullable: true },
     tags: { type: 'array', items: { type: 'string' }, example: ['hogar'] },
     journalEntries: { type: 'array', items: journalEntrySchema },
+    attachmentCount: {
+      type: 'integer',
+      description: 'Cantidad de evidencias confirmadas asociadas al movimiento.',
+      example: 1,
+    },
+    attachments: {
+      type: 'array',
+      items: transactionAttachmentViewSchema,
+      description: 'Evidencias confirmadas (presente en `GET /api/v1/transactions/:id`).',
+    },
     createdAt: { type: 'string', format: 'date-time' },
     updatedAt: { type: 'string', format: 'date-time' },
   },
@@ -128,6 +139,8 @@ export const TRANSACTION_EXAMPLE = {
       currency: 'COP',
     },
   ],
+  attachmentCount: 1,
+  attachments: [ATTACHMENT_VIEW_EXAMPLE],
   createdAt: '2026-12-16T18:00:05.000Z',
   updatedAt: '2026-12-16T18:00:05.000Z',
 };
@@ -177,9 +190,9 @@ export function ApiGetTransactionDocs(): MethodDecorator {
     ApiCookieAuth(SESSION_COOKIE_AUTH),
     ApiParam({ name: 'id', schema: { type: 'string', format: 'uuid' } }),
     ApiOperation({
-      summary: 'Consultar una transacción con sus asientos contables',
+      summary: 'Consultar una transacción con sus asientos contables y evidencias',
       description:
-        'Devuelve la transacción, sus etiquetas y sus `journalEntries` dentro del espacio.',
+        'Devuelve la transacción, sus etiquetas, `journalEntries`, `attachmentCount` y las evidencias confirmadas (`attachments`) dentro del espacio.',
     }),
     ApiOkResponse({
       description: 'Detalle de transacción.',
