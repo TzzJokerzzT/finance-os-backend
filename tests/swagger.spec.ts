@@ -113,8 +113,18 @@ describe('Swagger / OpenAPI', () => {
       '/api/v1/savings-goals/{id}/withdrawals',
       '/api/v1/transactions',
       '/api/v1/transactions/{id}',
+      '/api/v1/transactions/{id}/attachments',
+      '/api/v1/transactions/{id}/attachments/upload-intent',
+      '/api/v1/transactions/{id}/attachments/{attachmentId}',
+      '/api/v1/transactions/{id}/attachments/{attachmentId}/confirm',
+      '/api/v1/transactions/{id}/attachments/{attachmentId}/download',
       '/api/v1/transactions/{id}/publish',
       '/api/v1/transactions/{id}/reverse',
+      '/api/v1/users/me',
+      '/api/v1/users/me/avatar',
+      '/api/v1/users/me/avatar/confirm',
+      '/api/v1/users/me/avatar/upload-intent',
+      '/api/v1/users/me/password',
       '/api/v1/workspaces/current',
       '/api/v1/workspaces/{workspaceId}',
       '/api/v1/workspaces/{workspaceId}/members',
@@ -123,6 +133,7 @@ describe('Swagger / OpenAPI', () => {
 
     expect(document.tags?.map((tag) => tag.name)).toEqual([
       'Auth',
+      'Users',
       'Workspaces',
       'Preferences',
       'Accounts',
@@ -319,6 +330,28 @@ describe('Swagger / OpenAPI', () => {
         },
       },
     });
+
+    const userMeOp = document.paths['/api/v1/users/me']?.get;
+    expect(userMeOp?.security).toEqual([{ sessionCookie: [] }]);
+    expect(userMeOp?.responses['200']).toBeDefined();
+
+    const changePwdOp = document.paths['/api/v1/users/me/password']?.patch;
+    expect(changePwdOp?.security).toEqual([{ sessionCookie: [] }]);
+    expect(changePwdOp?.responses['200']).toBeDefined();
+    expect(changePwdOp?.responses['400']).toBeDefined();
+
+    const attIntentOp = document.paths['/api/v1/transactions/{id}/attachments/upload-intent']?.post;
+    expect(attIntentOp?.security).toEqual([{ sessionCookie: [] }]);
+    expect(attIntentOp?.responses['201']).toBeDefined();
+    expect(attIntentOp?.responses['409']).toBeDefined();
+    expect(attIntentOp?.responses['422']).toBeDefined();
+
+    const attConfirmOp =
+      document.paths['/api/v1/transactions/{id}/attachments/{attachmentId}/confirm']?.post;
+    expect(attConfirmOp?.security).toEqual([{ sessionCookie: [] }]);
+    expect(attConfirmOp?.responses['200']).toBeDefined();
+    expect(attConfirmOp?.responses['410']).toBeDefined();
+    expect(attConfirmOp?.responses['422']).toBeDefined();
   });
 
   it('mantiene la CSP estricta de Helmet en los endpoints de la API', async () => {

@@ -11,6 +11,12 @@ El asistente en lenguaje natural (`KAN-193`) y el resto de módulos de reportes 
 | `POST /api/v1/auth/login` | ninguna | `auth` (10/min por defecto) |
 | `POST /api/v1/auth/logout` | cookie de sesión | `auth` |
 | `GET /api/v1/auth/me` | cookie de sesión | `auth` |
+| `GET /api/v1/users/me` | cookie de sesión | `global` |
+| `PATCH /api/v1/users/me` | cookie de sesión | `global` |
+| `PATCH /api/v1/users/me/password` | cookie de sesión | `auth` |
+| `POST /api/v1/users/me/avatar/upload-intent` | cookie de sesión | `global` |
+| `POST /api/v1/users/me/avatar/confirm` | cookie de sesión | `global` |
+| `DELETE /api/v1/users/me/avatar` | cookie de sesión | `global` |
 | `GET /api/v1/workspaces/current` | sesión + `workspace:read` | `global` |
 | `GET /api/v1/workspaces/:workspaceId` | sesión + membresía + `workspace:read` | `global` |
 | `PATCH /api/v1/workspaces/:workspaceId` | sesión + membresía + `workspace:update` | `global` |
@@ -35,6 +41,11 @@ El asistente en lenguaje natural (`KAN-193`) y el resto de módulos de reportes 
 | `DELETE /api/v1/transactions/:id` | sesión + `transactions:write` | `global` |
 | `POST /api/v1/transactions/:id/publish` | sesión + `transactions:write` | `global` |
 | `POST /api/v1/transactions/:id/reverse` | sesión + `transactions:reverse` | `global` |
+| `POST /api/v1/transactions/:id/attachments/upload-intent` | sesión + `transactions:write` | `global` |
+| `POST /api/v1/transactions/:id/attachments/:attachmentId/confirm` | sesión + `transactions:write` | `global` |
+| `GET /api/v1/transactions/:id/attachments` | sesión + `transactions:read` | `global` |
+| `GET /api/v1/transactions/:id/attachments/:attachmentId/download` | sesión + `transactions:read` | `global` |
+| `DELETE /api/v1/transactions/:id/attachments/:attachmentId` | sesión + `transactions:write` | `global` |
 | `GET /api/v1/balances` | sesión + `accounts:read` | `global` |
 | `GET /api/v1/net-worth` | sesión + `accounts:read` | `global` |
 | `GET /api/v1/budgets` | sesión + `budgets:read` | `global` |
@@ -269,6 +280,37 @@ aplicación y por las migraciones.
 - **Límites defensivos**: cada exportación valida `REPORTS_MAX_RANGE_DAYS` (366 días) y
   `REPORTS_MAX_ROWS` (50 000 filas), devolviendo `422` antes de generar archivos desmedidos en
   entornos serverless. Cada generación y regeneración queda registrada en `audit_logs`.
+
+### 13. Subida segura en cuarentena (`staging/`) para adjuntos y foto de perfil
+
+- **Flujo en 2 pasos (cuarentena + confirmación)**: los navegadores suben el archivo directo a
+  Cloudflare R2 bajo el prefijo no confiable `staging/` usando una URL prefirmada `PUT`
+  temporal (`UPLOAD_PRESIGNED_URL_TTL_SECONDS`, 300 s por defecto) con `Content-Length` y
+  `Content-Type` firmados. Esto evita el límite de 4.5 MB de Vercel y garantiza que ningún byte
+  no validado quede expuesto en rutas finales.
+- **Validación y sanitización estricta en `/confirm` (`FileSecurityValidatorService`)**:
+  - Nunca se confía en la extensión ni en el `Content-Type` declarado.
+  - Se inspeccionan *magic bytes* reales; se rechazan con `422 MALICIOUS_FILE_DETECTED` SVG,
+    HTML, scripts, ejecutables (`MZ`, `ELF`, Mach-O, shebang) y contenedores `ZIP`/`OLE`.
+  - **Imágenes (`JPEG`, `PNG`, `WebP`)**: se decodifican y **re-codifican** con `sharp`
+    (`limitInputPixels: 25_000_000` anti *pixel bomb*), eliminando EXIF, GPS, comentarios y
+    payloads *polyglot*. Los avatares se convierten a `WebP` cuadrado (`512x512`, máx. 5 MB);
+    las evidencias se redimensionan a máx. `2400px` conservando su formato limpio (máx. 10 MB).
+  - **Documentos PDF (solo evidencias, nunca avatares)**: se valida firma `%PDF-` y se escanea
+    el contenido crudo, nombres hex-codificados (`#XX`) y flujos `FlateDecode` acotados para
+    bloquear acciones activas y scripts (`/JavaScript`, `/JS`, `/Launch`, `/SubmitForm`,
+    `/ImportData`, `/RichMedia`, `/XFA`, `/EmbeddedFile`, `/EmbeddedFiles`, `/OpenAction`,
+    `/AA`, `/GoToE`, `/GoToR`, `/Sound`, `/Movie`, `/Rendition`).
+  - Ante cualquier fallo de validación, el objeto en `staging/` se elimina inmediatamente y la
+    descarga posterior de evidencias se sirve siempre con `Content-Disposition: attachment`.
+- **Cambio de contraseña (`PATCH /api/v1/users/me/password`)**: valida la contraseña actual,
+  revoca todas las sesiones activas con motivo `password_changed`, emite una nueva cookie
+  rotada para el dispositivo actual y registra el evento en `audit_logs`.
+- **Configuración operativa en Cloudflare R2**:
+  - Regla CORS en el bucket permitiendo `PUT` desde el origen del frontend con cabeceras
+    `Content-Type` y `Content-Length`.
+  - Regla de ciclo de vida (*Lifecycle Rule*) en el prefijo `staging/` con expiración de 1 día
+    para limpiar subidas abandonadas si el cliente cierra la pestaña antes de confirmar.
 
 ## Pendientes conocidos
 
