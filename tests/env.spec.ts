@@ -15,7 +15,7 @@ describe('Validación del entorno', () => {
 
     expect(env.NODE_ENV).toBe('development');
     expect(env.DB_SSL).toBe('require');
-    expect(env.DB_POOL_MAX).toBe(1);
+    expect(env.DB_POOL_MAX).toBe(5);
     expect(env.SESSION_IDLE_TIMEOUT_SECONDS).toBe(1800);
     expect(env.UPSTASH_REDIS_REST_URL).toBeUndefined();
     expect(env.UPSTASH_REDIS_REST_TOKEN).toBeUndefined();
