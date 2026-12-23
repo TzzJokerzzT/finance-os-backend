@@ -34,6 +34,10 @@ export function buildSwaggerDocument(app: INestApplication, config: AppConfig): 
     .setDescription(description)
     .setVersion('0.1.0')
     .addTag('Auth', 'Registro, inicio de sesión, cierre de sesión y consulta de la sesión actual.')
+    .addTag(
+      'Users',
+      'Perfil de usuario, foto de perfil validada en Cloudflare R2 y cambio de contraseña.',
+    )
     .addTag('Workspaces', 'Tenencia por espacio de trabajo, configuración y matriz RBAC.')
     .addTag('Preferences', 'Preferencias base del usuario (moneda, zona horaria y tema).')
     .addTag('Accounts', 'Cuentas financieras, tarjetas de crédito (pasivo) y ajustes de saldo.')

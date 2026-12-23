@@ -22,7 +22,10 @@ interface UserRow {
   email: string;
   displayName: string;
   passwordHash: string;
+  avatarKey: string | null;
+  avatarUpdatedAt: Date | null;
   createdAt: Date;
+  updatedAt: Date;
 }
 
 function toDomain(row: UserRow): User {
@@ -31,7 +34,10 @@ function toDomain(row: UserRow): User {
     email: Email.fromPersistence(row.email),
     displayName: row.displayName,
     passwordHash: row.passwordHash,
+    avatarKey: row.avatarKey,
+    avatarUpdatedAt: row.avatarUpdatedAt,
     createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
   });
 }
 
@@ -40,7 +46,10 @@ const USER_COLUMNS = {
   email: users.email,
   displayName: users.displayName,
   passwordHash: users.passwordHash,
+  avatarKey: users.avatarKey,
+  avatarUpdatedAt: users.avatarUpdatedAt,
   createdAt: users.createdAt,
+  updatedAt: users.updatedAt,
 };
 
 @Injectable()
@@ -109,5 +118,33 @@ export class DrizzleUserRepository implements UserRepository {
 
       throw error;
     }
+  }
+
+  async updateDisplayName(userId: string, displayName: string, now: Date): Promise<User | null> {
+    const [updated] = await this.db
+      .update(users)
+      .set({ displayName, updatedAt: now })
+      .where(eq(users.id, userId))
+      .returning(USER_COLUMNS);
+
+    return updated ? toDomain(updated) : null;
+  }
+
+  async updatePasswordHash(userId: string, passwordHash: string, now: Date): Promise<void> {
+    await this.db.update(users).set({ passwordHash, updatedAt: now }).where(eq(users.id, userId));
+  }
+
+  async updateAvatar(userId: string, avatarKey: string | null, now: Date): Promise<User | null> {
+    const [updated] = await this.db
+      .update(users)
+      .set({
+        avatarKey,
+        avatarUpdatedAt: avatarKey ? now : null,
+        updatedAt: now,
+      })
+      .where(eq(users.id, userId))
+      .returning(USER_COLUMNS);
+
+    return updated ? toDomain(updated) : null;
   }
 }

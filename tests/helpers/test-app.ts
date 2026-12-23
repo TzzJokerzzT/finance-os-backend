@@ -59,7 +59,7 @@ export async function createTestApp(options: TestAppOptions = {}): Promise<TestA
 
   const reset = async (): Promise<void> => {
     await db.execute(
-      sql`truncate table report_exports, recurring_executions, recurring_rules, goal_contributions, savings_goals, debt_payments, debts, notifications, budget_rollovers, budgets, journal_entries, transaction_tags, transactions, categories, accounts, ledger_accounts, audit_logs, user_preferences, workspace_members, sessions, workspaces, users restart identity cascade`,
+      sql`truncate table report_exports, transaction_attachments, recurring_executions, recurring_rules, goal_contributions, savings_goals, debt_payments, debts, notifications, budget_rollovers, budgets, journal_entries, transaction_tags, transactions, categories, accounts, ledger_accounts, audit_logs, user_preferences, workspace_members, sessions, workspaces, users restart identity cascade`,
     );
   };
 

@@ -147,6 +147,28 @@ export class AppConfig {
     };
   }
 
+  get media(): {
+    uploadPresignedUrlTtlSeconds: number;
+    downloadPresignedUrlTtlSeconds: number;
+    attachmentMaxSizeBytes: number;
+    attachmentsMaxPerTransaction: number;
+    avatarMaxSizeBytes: number;
+  } {
+    return {
+      uploadPresignedUrlTtlSeconds: this.config.get('UPLOAD_PRESIGNED_URL_TTL_SECONDS', {
+        infer: true,
+      }),
+      downloadPresignedUrlTtlSeconds: this.config.get('MEDIA_PRESIGNED_URL_TTL_SECONDS', {
+        infer: true,
+      }),
+      attachmentMaxSizeBytes: this.config.get('ATTACHMENTS_MAX_SIZE_BYTES', { infer: true }),
+      attachmentsMaxPerTransaction: this.config.get('ATTACHMENTS_MAX_PER_TRANSACTION', {
+        infer: true,
+      }),
+      avatarMaxSizeBytes: this.config.get('AVATAR_MAX_SIZE_BYTES', { infer: true }),
+    };
+  }
+
   /** Cupo y ventana del perfil de rate limiting solicitado. */
   rateLimitFor(profile: RateLimitProfile): { limit: number; ttlMs: number } {
     const limits: Record<RateLimitProfile, number> = {

@@ -5,6 +5,7 @@ export interface PublicUser {
   id: string;
   email: string;
   displayName: string;
+  avatarUrl?: string | null;
   createdAt: Date;
 }
 
@@ -13,7 +14,10 @@ export interface UserProps {
   email: Email;
   displayName: string;
   passwordHash: string;
+  avatarKey?: string | null;
+  avatarUpdatedAt?: Date | null;
   createdAt: Date;
+  updatedAt?: Date;
 }
 
 export class User {
@@ -43,15 +47,28 @@ export class User {
     return this.props.passwordHash;
   }
 
+  get avatarKey(): string | null {
+    return this.props.avatarKey ?? null;
+  }
+
+  get avatarUpdatedAt(): Date | null {
+    return this.props.avatarUpdatedAt ?? null;
+  }
+
   get createdAt(): Date {
     return this.props.createdAt;
   }
 
-  toPublic(): PublicUser {
+  get updatedAt(): Date {
+    return this.props.updatedAt ?? this.props.createdAt;
+  }
+
+  toPublic(avatarUrl: string | null = null): PublicUser {
     return {
       id: this.props.id,
       email: this.props.email.value,
       displayName: this.props.displayName,
+      avatarUrl,
       createdAt: this.props.createdAt,
     };
   }

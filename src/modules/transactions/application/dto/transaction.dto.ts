@@ -5,6 +5,7 @@ import type {
   TransactionType,
   TransactionWithDetails,
 } from '../../domain/entities/transaction.js';
+import type { TransactionAttachmentView } from './attachment.dto.js';
 
 export interface JournalEntryView {
   id: string;
@@ -36,6 +37,8 @@ export interface TransactionView {
   reversedAt: Date | null;
   tags: string[];
   journalEntries: JournalEntryView[];
+  attachmentCount?: number;
+  attachments?: TransactionAttachmentView[];
   createdAt: Date;
   updatedAt: Date;
 }
