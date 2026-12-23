@@ -66,8 +66,8 @@ export const envSchema = v.object({
   /** Conexión directa de desarrollo y test, solo para migraciones. */
   TEST_DIRECT_DATABASE_URL: v.optional(postgresUrl),
   DB_SSL: v.optional(v.picklist(['require', 'disable']), 'require'),
-  /** En serverless cada instancia debe abrir muy pocas conexiones. */
-  DB_POOL_MAX: intFromEnv(1, { min: 1, max: 20 }),
+  /** Conexiones por instancia. En Vercel Fluid Compute (peticiones concurrentes) conviene 5 sobre el Transaction Pooler (:6543). */
+  DB_POOL_MAX: intFromEnv(5, { min: 1, max: 20 }),
   CORS_ORIGIN: v.optional(
     v.pipe(v.string(), v.url('Debe ser una URL válida.')),
     'http://localhost:3000',
