@@ -4,7 +4,21 @@ import {
   type AuditLogRepository,
 } from '../../shared/application/ports/audit-log.port.js';
 import { CLOCK, type Clock } from '../../shared/application/ports/clock.port.js';
+import {
+  FILE_SECURITY_VALIDATOR,
+  type FileSecurityValidatorPort,
+} from '../../shared/application/ports/file-security-validator.port.js';
+import {
+  ID_GENERATOR,
+  type IdGenerator,
+} from '../../shared/application/ports/id-generator.port.js';
+import {
+  OBJECT_STORAGE_PORT,
+  type ObjectStoragePort,
+} from '../../shared/application/ports/object-storage.port.js';
 import { SystemClock } from '../../shared/infrastructure/clock/system-clock.js';
+import { AppConfig } from '../../shared/infrastructure/config/app-config.js';
+import { CryptoIdGenerator } from '../../shared/infrastructure/ids/crypto-id-generator.js';
 import { AccountsModule } from '../accounts/accounts.module.js';
 import {
   ACCOUNT_REPOSITORY,
@@ -28,6 +42,7 @@ import { DiscardDraftTransactionUseCase } from './application/use-cases/discard-
 import { GetBalancesAndNetWorthUseCase } from './application/use-cases/get-balances-and-net-worth.use-case.js';
 import { GetTransactionUseCase } from './application/use-cases/get-transaction.use-case.js';
 import { ListTransactionsUseCase } from './application/use-cases/list-transactions.use-case.js';
+import { ManageTransactionAttachmentsUseCase } from './application/use-cases/manage-transaction-attachments.use-case.js';
 import { PublishTransactionUseCase } from './application/use-cases/publish-transaction.use-case.js';
 import { ReverseTransactionUseCase } from './application/use-cases/reverse-transaction.use-case.js';
 import { UpdateDraftTransactionUseCase } from './application/use-cases/update-draft-transaction.use-case.js';
@@ -35,17 +50,33 @@ import {
   TRANSACTION_REPOSITORY,
   type TransactionRepository,
 } from './domain/ports/transaction.repository.js';
+import {
+  TRANSACTION_ATTACHMENT_REPOSITORY,
+  type TransactionAttachmentRepository,
+} from './domain/ports/transaction-attachment.repository.js';
 import { DrizzleTransactionRepository } from './infrastructure/persistence/drizzle-transaction.repository.js';
+import { DrizzleTransactionAttachmentRepository } from './infrastructure/persistence/drizzle-transaction-attachment.repository.js';
 import { AccountOperationsController } from './presentation/http/account-operations.controller.js';
 import { BalancesController } from './presentation/http/balances.controller.js';
+import { TransactionAttachmentsController } from './presentation/http/transaction-attachments.controller.js';
 import { TransactionsController } from './presentation/http/transactions.controller.js';
 
 @Module({
   imports: [LedgerModule, AccountsModule, CategoriesModule],
-  controllers: [TransactionsController, AccountOperationsController, BalancesController],
+  controllers: [
+    TransactionsController,
+    TransactionAttachmentsController,
+    AccountOperationsController,
+    BalancesController,
+  ],
   providers: [
     { provide: TRANSACTION_REPOSITORY, useClass: DrizzleTransactionRepository },
+    {
+      provide: TRANSACTION_ATTACHMENT_REPOSITORY,
+      useClass: DrizzleTransactionAttachmentRepository,
+    },
     { provide: CLOCK, useClass: SystemClock },
+    { provide: ID_GENERATOR, useClass: CryptoIdGenerator },
     {
       provide: CreateTransactionUseCase,
       inject: [TRANSACTION_REPOSITORY, ACCOUNT_REPOSITORY, CATEGORY_REPOSITORY, CLOCK],
@@ -59,15 +90,57 @@ import { TransactionsController } from './presentation/http/transactions.control
     },
     {
       provide: GetTransactionUseCase,
-      inject: [TRANSACTION_REPOSITORY],
-      useFactory: (transactions: TransactionRepository): GetTransactionUseCase =>
-        new GetTransactionUseCase(transactions),
+      inject: [TRANSACTION_REPOSITORY, TRANSACTION_ATTACHMENT_REPOSITORY],
+      useFactory: (
+        transactions: TransactionRepository,
+        attachments: TransactionAttachmentRepository,
+      ): GetTransactionUseCase => new GetTransactionUseCase(transactions, attachments),
     },
     {
       provide: ListTransactionsUseCase,
-      inject: [TRANSACTION_REPOSITORY],
-      useFactory: (transactions: TransactionRepository): ListTransactionsUseCase =>
-        new ListTransactionsUseCase(transactions),
+      inject: [TRANSACTION_REPOSITORY, TRANSACTION_ATTACHMENT_REPOSITORY],
+      useFactory: (
+        transactions: TransactionRepository,
+        attachments: TransactionAttachmentRepository,
+      ): ListTransactionsUseCase => new ListTransactionsUseCase(transactions, attachments),
+    },
+    {
+      provide: ManageTransactionAttachmentsUseCase,
+      inject: [
+        TRANSACTION_REPOSITORY,
+        TRANSACTION_ATTACHMENT_REPOSITORY,
+        OBJECT_STORAGE_PORT,
+        FILE_SECURITY_VALIDATOR,
+        AUDIT_LOG_REPOSITORY,
+        ID_GENERATOR,
+        CLOCK,
+        AppConfig,
+      ],
+      useFactory: (
+        transactions: TransactionRepository,
+        attachments: TransactionAttachmentRepository,
+        storage: ObjectStoragePort,
+        validator: FileSecurityValidatorPort,
+        auditLogs: AuditLogRepository,
+        ids: IdGenerator,
+        clock: Clock,
+        config: AppConfig,
+      ): ManageTransactionAttachmentsUseCase =>
+        new ManageTransactionAttachmentsUseCase(
+          transactions,
+          attachments,
+          storage,
+          validator,
+          auditLogs,
+          ids,
+          clock,
+          {
+            uploadPresignedUrlTtlSeconds: config.media.uploadPresignedUrlTtlSeconds,
+            downloadPresignedUrlTtlSeconds: config.media.downloadPresignedUrlTtlSeconds,
+            maxSizeBytes: config.media.attachmentMaxSizeBytes,
+            maxPerTransaction: config.media.attachmentsMaxPerTransaction,
+          },
+        ),
     },
     {
       provide: UpdateDraftTransactionUseCase,
