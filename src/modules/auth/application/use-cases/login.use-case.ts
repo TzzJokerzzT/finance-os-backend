@@ -1,3 +1,4 @@
+import type { ObjectStoragePort } from '../../../../shared/application/ports/object-storage.port.js';
 import { InvalidCredentialsError } from '../../domain/errors/auth.errors.js';
 import type { PasswordHasher } from '../../domain/ports/password-hasher.port.js';
 import type { UserRepository } from '../../domain/ports/user.repository.js';
@@ -17,6 +18,8 @@ export class LoginUseCase {
     private readonly workspaces: WorkspaceRepository,
     private readonly hasher: PasswordHasher,
     private readonly sessionIssuer: SessionIssuer,
+    private readonly storage?: ObjectStoragePort,
+    private readonly mediaDownloadTtlSeconds = 600,
   ) {}
 
   async execute(input: LoginInput): Promise<AuthResult> {
@@ -36,8 +39,20 @@ export class LoginUseCase {
       ipAddress: input.ipAddress,
     });
 
+    let avatarUrl: string | null = null;
+    if (user.avatarKey && this.storage?.isConfigured()) {
+      const signed = await this.storage.getPresignedDownloadUrl({
+        key: user.avatarKey,
+        filename: 'avatar.webp',
+        contentType: 'image/webp',
+        disposition: 'inline',
+        expiresInSeconds: this.mediaDownloadTtlSeconds,
+      });
+      avatarUrl = signed.url;
+    }
+
     return {
-      user: user.toPublic(),
+      user: user.toPublic(avatarUrl),
       workspace: await this.workspaces.findPrimaryForUser(user.id),
       session,
     };

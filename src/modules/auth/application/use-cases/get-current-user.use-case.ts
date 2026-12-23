@@ -1,4 +1,5 @@
 import type { Clock } from '../../../../shared/application/ports/clock.port.js';
+import type { ObjectStoragePort } from '../../../../shared/application/ports/object-storage.port.js';
 import {
   InvalidSessionError,
   SessionExpiredError,
@@ -20,6 +21,8 @@ export class GetCurrentUserUseCase {
     private readonly rotationGraceMs: number,
     private readonly idleTimeoutMs: number,
     private readonly maxLifetimeMs?: number,
+    private readonly storage?: ObjectStoragePort,
+    private readonly mediaDownloadTtlSeconds = 600,
   ) {}
 
   async execute(input: { token: string }): Promise<SessionIdentity> {
@@ -58,8 +61,20 @@ export class GetCurrentUserUseCase {
     session.extend(now, this.idleTimeoutMs, this.maxLifetimeMs);
     await this.sessions.save(session);
 
+    let avatarUrl: string | null = null;
+    if (user.avatarKey && this.storage?.isConfigured()) {
+      const signed = await this.storage.getPresignedDownloadUrl({
+        key: user.avatarKey,
+        filename: 'avatar.webp',
+        contentType: 'image/webp',
+        disposition: 'inline',
+        expiresInSeconds: this.mediaDownloadTtlSeconds,
+      });
+      avatarUrl = signed.url;
+    }
+
     return {
-      user: user.toPublic(),
+      user: user.toPublic(avatarUrl),
       workspace: await this.workspaces.findPrimaryForUser(user.id),
       expiresAt: session.expiresAt.toISOString(),
       idleTimeoutSeconds: Math.floor(this.idleTimeoutMs / 1000),

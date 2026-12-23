@@ -12,6 +12,7 @@ import { RecurringRulesModule } from './modules/recurring-rules/recurring-rules.
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { SavingsGoalsModule } from './modules/savings-goals/savings-goals.module.js';
 import { TransactionsModule } from './modules/transactions/transactions.module.js';
+import { UsersModule } from './modules/users/users.module.js';
 import { WorkspacesModule } from './modules/workspaces/workspaces.module.js';
 import { AuthzModule } from './shared/authz/authz.module.js';
 import { AppConfigModule } from './shared/infrastructure/config/config.module.js';
@@ -26,6 +27,7 @@ import { RateLimitGuard } from './shared/presentation/http/guards/rate-limit.gua
     DatabaseModule,
     StorageModule,
     AuthModule,
+    UsersModule,
     AuthzModule,
     WorkspacesModule,
     LedgerModule,

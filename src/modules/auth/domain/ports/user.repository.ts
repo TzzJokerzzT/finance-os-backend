@@ -16,6 +16,9 @@ export interface UserRepository {
    * Debe lanzar `EmailAlreadyTakenError` si el correo ya existe.
    */
   createOwnerAccount(input: { user: User; workspace: Workspace }): Promise<CreatedOwnerAccount>;
+  updateDisplayName?(userId: string, displayName: string, now: Date): Promise<User | null>;
+  updatePasswordHash?(userId: string, passwordHash: string, now: Date): Promise<void>;
+  updateAvatar?(userId: string, avatarKey: string | null, now: Date): Promise<User | null>;
 }
 
 export const USER_REPOSITORY = Symbol('USER_REPOSITORY');
