@@ -116,6 +116,12 @@ export const envSchema = v.object({
   REPORTS_PRESIGNED_URL_TTL_SECONDS: intFromEnv(600, { min: 60, max: 3600 }),
   REPORTS_MAX_ROWS: intFromEnv(50000, { min: 100, max: 500000 }),
   REPORTS_MAX_RANGE_DAYS: intFromEnv(366, { min: 1, max: 3665 }),
+  /** Política y límites de archivos subidos (adjuntos de movimientos y avatares en R2). */
+  UPLOAD_PRESIGNED_URL_TTL_SECONDS: intFromEnv(300, { min: 60, max: 1800 }),
+  MEDIA_PRESIGNED_URL_TTL_SECONDS: intFromEnv(600, { min: 60, max: 3600 }),
+  ATTACHMENTS_MAX_SIZE_BYTES: intFromEnv(10_485_760, { min: 1024, max: 52_428_800 }),
+  ATTACHMENTS_MAX_PER_TRANSACTION: intFromEnv(5, { min: 1, max: 20 }),
+  AVATAR_MAX_SIZE_BYTES: intFromEnv(5_242_880, { min: 1024, max: 20_971_520 }),
 });
 
 export type Env = v.InferOutput<typeof envSchema>;

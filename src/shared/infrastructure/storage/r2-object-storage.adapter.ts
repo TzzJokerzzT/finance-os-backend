@@ -1,4 +1,5 @@
 import {
+  DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
@@ -7,12 +8,17 @@ import {
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import {
+  type GetObjectBufferInput,
+  type GetObjectBufferResult,
   type HeadObjectResult,
   ObjectStorageNotConfiguredError,
   ObjectStorageOperationError,
   type ObjectStoragePort,
+  ObjectStorageSizeExceededError,
   type PresignedDownloadUrlInput,
   type PresignedDownloadUrlResult,
+  type PresignedUploadUrlInput,
+  type PresignedUploadUrlResult,
   type PutObjectInput,
   type PutObjectResult,
 } from '../../application/ports/object-storage.port.js';
@@ -39,6 +45,52 @@ function isNotFoundS3Error(error: unknown): boolean {
     candidate.Code === 'NoSuchKey' ||
     candidate.$metadata?.httpStatusCode === 404
   );
+}
+
+async function readBoundedStream(body: unknown, maxBytes: number): Promise<Buffer> {
+  if (!body) {
+    return Buffer.alloc(0);
+  }
+
+  if (Buffer.isBuffer(body)) {
+    if (body.byteLength > maxBytes) {
+      throw new ObjectStorageSizeExceededError(maxBytes);
+    }
+    return body;
+  }
+
+  if (body instanceof Uint8Array) {
+    if (body.byteLength > maxBytes) {
+      throw new ObjectStorageSizeExceededError(maxBytes);
+    }
+    return Buffer.from(body);
+  }
+
+  const asyncIterable = body as AsyncIterable<Uint8Array>;
+  if (typeof asyncIterable[Symbol.asyncIterator] === 'function') {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    for await (const chunk of asyncIterable) {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      total += buf.byteLength;
+      if (total > maxBytes) {
+        throw new ObjectStorageSizeExceededError(maxBytes);
+      }
+      chunks.push(buf);
+    }
+    return Buffer.concat(chunks, total);
+  }
+
+  const byteArrayReader = body as { transformToByteArray?: () => Promise<Uint8Array> };
+  if (typeof byteArrayReader.transformToByteArray === 'function') {
+    const bytes = await byteArrayReader.transformToByteArray();
+    if (bytes.byteLength > maxBytes) {
+      throw new ObjectStorageSizeExceededError(maxBytes);
+    }
+    return Buffer.from(bytes);
+  }
+
+  throw new ObjectStorageOperationError('Formato de cuerpo de respuesta de R2 no soportado.');
 }
 
 /**
@@ -105,17 +157,51 @@ export class R2ObjectStorageAdapter implements ObjectStoragePort {
     }
   }
 
+  async getPresignedUploadUrl(input: PresignedUploadUrlInput): Promise<PresignedUploadUrlResult> {
+    const { client, bucket } = this.requireClient();
+
+    try {
+      const command = new PutObjectCommand({
+        Bucket: bucket,
+        Key: input.key,
+        ContentType: input.contentType,
+        ContentLength: input.contentLength,
+      });
+
+      const url = await getSignedUrl(client, command, {
+        expiresIn: input.expiresInSeconds,
+      });
+
+      return {
+        url,
+        expiresAt: new Date(Date.now() + input.expiresInSeconds * 1000),
+        requiredHeaders: {
+          'Content-Type': input.contentType,
+        },
+      };
+    } catch (error) {
+      this.logger.error(
+        `Error generando URL prefirmada de subida para ${input.key}`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new ObjectStorageOperationError(
+        'No se pudo generar el enlace temporal de subida en Cloudflare R2.',
+      );
+    }
+  }
+
   async getPresignedDownloadUrl(
     input: PresignedDownloadUrlInput,
   ): Promise<PresignedDownloadUrlResult> {
     const { client, bucket } = this.requireClient();
     const safeFilename = sanitizeDownloadFilename(input.filename);
+    const disposition = input.disposition ?? 'attachment';
 
     try {
       const command = new GetObjectCommand({
         Bucket: bucket,
         Key: input.key,
-        ResponseContentDisposition: `attachment; filename="${safeFilename}"`,
+        ResponseContentDisposition: `${disposition}; filename="${safeFilename}"`,
         ...(input.contentType ? { ResponseContentType: input.contentType } : {}),
       });
 
@@ -134,6 +220,47 @@ export class R2ObjectStorageAdapter implements ObjectStoragePort {
       );
       throw new ObjectStorageOperationError(
         'No se pudo generar el enlace temporal de descarga en Cloudflare R2.',
+      );
+    }
+  }
+
+  async getObjectBuffer(input: GetObjectBufferInput): Promise<GetObjectBufferResult | null> {
+    const { client, bucket } = this.requireClient();
+
+    try {
+      const response = await client.send(
+        new GetObjectCommand({
+          Bucket: bucket,
+          Key: input.key,
+        }),
+      );
+
+      if (typeof response.ContentLength === 'number' && response.ContentLength > input.maxBytes) {
+        throw new ObjectStorageSizeExceededError(input.maxBytes);
+      }
+
+      const body = await readBoundedStream(response.Body, input.maxBytes);
+
+      return {
+        body,
+        contentType: response.ContentType ?? null,
+        sizeBytes: body.byteLength,
+      };
+    } catch (error) {
+      if (error instanceof ObjectStorageSizeExceededError) {
+        throw error;
+      }
+
+      if (isNotFoundS3Error(error)) {
+        return null;
+      }
+
+      this.logger.error(
+        `Error descargando objeto ${input.key} desde Cloudflare R2`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new ObjectStorageOperationError(
+        'No se pudo leer el archivo temporal desde el almacenamiento de objetos.',
       );
     }
   }
@@ -164,6 +291,31 @@ export class R2ObjectStorageAdapter implements ObjectStoragePort {
       );
       throw new ObjectStorageOperationError(
         'No se pudo verificar el archivo en el almacenamiento de objetos.',
+      );
+    }
+  }
+
+  async deleteObject(key: string): Promise<void> {
+    const { client, bucket } = this.requireClient();
+
+    try {
+      await client.send(
+        new DeleteObjectCommand({
+          Bucket: bucket,
+          Key: key,
+        }),
+      );
+    } catch (error) {
+      if (isNotFoundS3Error(error)) {
+        return;
+      }
+
+      this.logger.error(
+        `Error eliminando objeto ${key} en Cloudflare R2`,
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new ObjectStorageOperationError(
+        'No se pudo eliminar el archivo del almacenamiento de objetos.',
       );
     }
   }
