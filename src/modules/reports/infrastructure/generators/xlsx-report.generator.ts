@@ -10,8 +10,8 @@ import type { GeneratedReportArtifact } from '../../domain/ports/report-generato
 import {
   formatDateInTimezone,
   formatDateTimeInTimezone,
-  minorUnitsToMajor,
   sanitizeWorksheetName,
+  toReportMoneyAmount,
 } from '../../domain/services/report-formatter.js';
 
 const HEADER_FILL: ExcelJS.Fill = {
@@ -75,7 +75,7 @@ function toExcelCellValue(
   switch (column.type) {
     case 'money': {
       const numeric = typeof raw === 'number' ? raw : Number(raw);
-      return Number.isFinite(numeric) ? minorUnitsToMajor(numeric) : null;
+      return Number.isFinite(numeric) ? toReportMoneyAmount(numeric) : null;
     }
     case 'integer': {
       const numeric = typeof raw === 'number' ? raw : Number(raw);
@@ -96,7 +96,7 @@ function toExcelCellValue(
 
 function applyColumnFormat(cell: ExcelJS.Cell, column: ReportColumnDefinition): void {
   if (column.type === 'money') {
-    cell.numFmt = '#,##0.00';
+    cell.numFmt = '#,##0';
     cell.alignment = { horizontal: 'right', vertical: 'middle' };
   } else if (column.type === 'integer') {
     cell.numFmt = '#,##0';
@@ -193,15 +193,15 @@ export class XlsxReportGenerator {
       });
 
       for (const currencyTotals of dataset.totalsByCurrency) {
-        for (const [metricKey, amountMinor] of Object.entries(currencyTotals.metrics)) {
+        for (const [metricKey, amount] of Object.entries(currencyTotals.metrics)) {
           const metricRow = summarySheet.addRow([
             currencyTotals.currency,
             metricLabel(metricKey),
             currencyTotals.currency,
-            minorUnitsToMajor(amountMinor),
+            toReportMoneyAmount(amount),
           ]);
           const valueCell = metricRow.getCell(4);
-          valueCell.numFmt = '#,##0.00';
+          valueCell.numFmt = '#,##0';
           valueCell.alignment = { horizontal: 'right' };
         }
       }

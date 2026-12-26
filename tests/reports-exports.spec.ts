@@ -581,21 +581,21 @@ describe('Reports & Exports (E5 / KAN-7)', () => {
     await wb.xlsx.load(xlsxStored?.body as unknown as ArrayBuffer);
     const monthlySheet = wb.getWorksheet('Mensual');
     expect(monthlySheet).toBeDefined();
-    // Fila 2 = 2024-01, Fila 3 = 2024-02, Fila 13 = 2024-12
+    // Fila 2 = 2024-01, Fila 3 = 2024-02, Fila 13 = 2024-12 (misma unidad entera que el dataset)
     expect(monthlySheet?.getRow(2).getCell(1).value).toBe('2024-01');
-    expect(monthlySheet?.getRow(2).getCell(3).value).toBe(2_000_000);
+    expect(monthlySheet?.getRow(2).getCell(3).value).toBe(2_000_000_00);
     expect(monthlySheet?.getRow(3).getCell(1).value).toBe('2024-02');
-    expect(monthlySheet?.getRow(3).getCell(4).value).toBe(300_000);
+    expect(monthlySheet?.getRow(3).getCell(4).value).toBe(300_000_00);
     expect(monthlySheet?.getRow(13).getCell(1).value).toBe('2024-12');
-    expect(monthlySheet?.getRow(13).getCell(4).value).toBe(200_000);
+    expect(monthlySheet?.getRow(13).getCell(4).value).toBe(200_000_00);
 
     const pdfStored = storage.getStoredObject(
       `reports/history/${user.workspaceId}/${annualPdf.id}.pdf`,
     );
     const pdfText = extractPdfText(pdfStored?.body ?? Buffer.alloc(0));
     expect(pdfText).toContain('Reporte anual consolidado 2024');
-    expect(pdfText).toContain('2.000.000,00');
-    expect(pdfText).toContain('500.000,00');
+    expect(pdfText).toContain('200.000.000');
+    expect(pdfText).toContain('50.000.000');
   });
 
   it('valida límites (422), descarga con URL prefirmada, expiración a los 90 días (410) y regeneración con datos actuales', async () => {
@@ -754,5 +754,107 @@ describe('Reports & Exports (E5 / KAN-7)', () => {
     } finally {
       await cappedApp.close();
     }
+  });
+
+  it('conserva exactamente los montos enteros de pantalla en Excel y PDF sin dividir entre 100 (KAN-293)', async () => {
+    const user = await registerUser(context, 'kan293@example.com', 'QA Unidad Monetaria');
+
+    const acc = await post(context, ACCOUNTS_API, user.cookie, {
+      name: 'Cuenta Principal',
+      type: 'CHECKING',
+      currency: 'COP',
+      initialBalance: 2_000_000,
+      openedAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    // Caso exacto reportado en KAN-293: gasto de $900.000 + gasto de $47.001 = $947.001
+    await post(context, TRANSACTIONS_API, user.cookie, {
+      type: 'EXPENSE',
+      accountId: acc.id,
+      categoryId: user.expenseCatId,
+      amount: 900_000,
+      occurredAt: '2026-05-10T15:00:00.000Z',
+      description: 'Arriendo mayo',
+    });
+    await post(context, TRANSACTIONS_API, user.cookie, {
+      type: 'EXPENSE',
+      accountId: acc.id,
+      categoryId: user.secondExpenseCatId,
+      amount: 47_001,
+      occurredAt: '2026-05-11T15:00:00.000Z',
+      description: 'Servicios varios',
+    });
+
+    const filters = { from: '2026-05-01', to: '2026-05-31' };
+
+    // 1. Total en pantalla (vista previa de reportes)
+    const preview = await post(
+      context,
+      `${REPORTS_API}/preview`,
+      user.cookie,
+      { reportType: 'TRANSACTIONS', filters },
+      200,
+    );
+    const screenTotalExpenses = preview.totalsByCurrency[0].metrics.expenses as number;
+    expect(screenTotalExpenses).toBe(947_001);
+
+    // 2. Exportación a Excel y PDF
+    const xlsxExport = await post(context, `${REPORTS_API}/export`, user.cookie, {
+      reportType: 'TRANSACTIONS',
+      format: 'XLSX',
+      filters,
+    });
+    const pdfExport = await post(context, `${REPORTS_API}/export`, user.cookie, {
+      reportType: 'TRANSACTIONS',
+      format: 'PDF',
+      filters,
+    });
+
+    // 3. Comparación directa pantalla vs archivo Excel (hojas Resumen y Transacciones)
+    const xlsxStored = storage.getStoredObject(
+      `reports/history/${user.workspaceId}/${xlsxExport.id}.xlsx`,
+    );
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(xlsxStored?.body as unknown as ArrayBuffer);
+
+    const summarySheet = wb.getWorksheet('Resumen');
+    const txSheet = wb.getWorksheet('Transacciones');
+    expect(summarySheet).toBeDefined();
+    expect(txSheet).toBeDefined();
+
+    // Buscar fila "Gastos" en hoja Resumen y validar igualdad exacta con pantalla
+    let summaryExpensesValue: unknown;
+    summarySheet?.eachRow((row) => {
+      if (row.getCell(2).value === 'Gastos') {
+        summaryExpensesValue = row.getCell(4).value;
+      }
+    });
+    expect(summaryExpensesValue).toBe(screenTotalExpenses);
+
+    // En hoja Transacciones: localizar la columna Monto por encabezado
+    const headerValues = (txSheet?.getRow(1).values as Array<unknown> | undefined) ?? [];
+    const amountColIndex = headerValues.indexOf('Monto');
+    expect(amountColIndex).toBeGreaterThan(0);
+
+    const exportedAmounts: number[] = [];
+    for (let r = 2; r <= 3; r += 1) {
+      exportedAmounts.push(Number(txSheet?.getRow(r).getCell(amountColIndex).value));
+    }
+    expect(exportedAmounts.sort((a, b) => a - b)).toEqual([47_001, 900_000]);
+
+    // Fila de totales (fila 4) = $947.001, idéntico a pantalla
+    const totalsRowAmount = Number(txSheet?.getRow(4).getCell(amountColIndex).value);
+    expect(totalsRowAmount).toBe(screenTotalExpenses);
+
+    // 4. Comparación directa pantalla vs archivo PDF
+    const pdfStored = storage.getStoredObject(
+      `reports/history/${user.workspaceId}/${pdfExport.id}.pdf`,
+    );
+    const pdfText = extractPdfText(pdfStored?.body ?? Buffer.alloc(0));
+    expect(pdfText).toContain('$ 900.000');
+    expect(pdfText).toContain('$ 47.001');
+    expect(pdfText).toContain('$ 947.001');
+    expect(pdfText).not.toContain('9.000,00');
+    expect(pdfText).not.toContain('9.470,01');
   });
 });

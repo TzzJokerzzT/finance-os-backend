@@ -22,11 +22,11 @@ function sampleDataset(rowCount = 3): ReportDataset {
     installmentNumber: i + 1,
     dueDate: `2026-${String((i % 12) + 1).padStart(2, '0')}-15`,
     currency: 'COP',
-    openingBalanceMinor: 10_000_000_00 - i * 100_000_00,
-    paymentMinor: 150_000_00,
-    principalMinor: 100_000_00,
-    interestMinor: 50_000_00,
-    closingBalanceMinor: 9_900_000_00 - i * 100_000_00,
+    openingBalanceMinor: 10_000_000 - i * 100_000,
+    paymentMinor: 150_000,
+    principalMinor: 100_000,
+    interestMinor: 50_000,
+    closingBalanceMinor: 9_900_000 - i * 100_000,
   }));
 
   return {
@@ -52,9 +52,9 @@ function sampleDataset(rowCount = 3): ReportDataset {
       {
         currency: 'COP',
         metrics: {
-          totalPayments: rowCount * 150_000_00,
-          remainingPrincipal: 10_000_000_00,
-          totalInterest: rowCount * 50_000_00,
+          totalPayments: rowCount * 150_000,
+          remainingPrincipal: 10_000_000,
+          totalInterest: rowCount * 50_000,
         },
       },
     ],
@@ -71,9 +71,9 @@ function sampleDataset(rowCount = 3): ReportDataset {
           dueDate: null,
           currency: 'COP',
           openingBalanceMinor: null,
-          paymentMinor: rowCount * 150_000_00,
-          principalMinor: rowCount * 100_000_00,
-          interestMinor: rowCount * 50_000_00,
+          paymentMinor: rowCount * 150_000,
+          principalMinor: rowCount * 100_000,
+          interestMinor: rowCount * 50_000,
           closingBalanceMinor: 0,
         },
       },
@@ -114,8 +114,10 @@ describe('Catálogo declarativo y generadores XLSX / PDF (KAN-205, KAN-209, KAN-
     );
 
     expect(buildReportStorageKey('ws-1', 'exp-9', 'XLSX')).toBe('reports/history/ws-1/exp-9.xlsx');
-    expect(formatCurrencyEsCo(1_250_050, 'COP')).toContain('12.500,50');
-    expect(formatCurrencyEsCo(50_00, 'USD')).toContain('50,00');
+    expect(formatCurrencyEsCo(900_000, 'COP')).toBe('$ 900.000');
+    expect(formatCurrencyEsCo(947_001, 'COP')).toBe('$ 947.001');
+    expect(formatCurrencyEsCo(50, 'USD')).toContain('50');
+    expect(formatCurrencyEsCo(900_000, 'COP')).not.toContain('9.000');
 
     const used = new Set<string>();
     const s1 = sanitizeWorksheetName('Amortización / Cuotas:Detalle*2026', used);
@@ -148,8 +150,9 @@ describe('Catálogo declarativo y generadores XLSX / PDF (KAN-205, KAN-209, KAN-
     }
     expect(detailSheet.getRow(1).getCell(1).value).toBe('Deuda');
     expect(detailSheet.getRow(1).getCell(6).value).toBe('Cuota total');
-    // Fila 2 = primera cuota (150_000_00 unidades menores -> 150000 en Excel)
+    // Fila 2 = primera cuota (150_000 pesos enteros -> 150000 en Excel, sin dividir por 100)
     expect(detailSheet.getRow(2).getCell(6).value).toBe(150_000);
+    expect(detailSheet.getRow(2).getCell(6).numFmt).toBe('#,##0');
     // Fila 6 = fila de totales (4 * 150_000 = 600_000)
     expect(detailSheet.getRow(6).getCell(1).value).toBe('Totales');
     expect(detailSheet.getRow(6).getCell(6).value).toBe(600_000);
@@ -170,7 +173,8 @@ describe('Catálogo declarativo y generadores XLSX / PDF (KAN-205, KAN-209, KAN-
     expect(text).toContain('Hogar Buelvas');
     expect(text).toContain('2026-01-01 a 2026-12-31');
     expect(text).toContain('es-CO');
-    expect(text).toContain('9.000.000,00');
+    expect(text).toContain('9.000.000');
+    expect(text).not.toContain('90.000,00');
     // Encabezado repetido en páginas de continuación
     expect(text).toContain('(continuación)');
     expect(text).toContain(`Página ${artifact.pageCount} de ${artifact.pageCount}`);
