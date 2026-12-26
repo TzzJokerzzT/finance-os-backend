@@ -20,8 +20,8 @@ function getCurrencyFormatter(currency: string): Intl.NumberFormat | null {
     const formatter = new Intl.NumberFormat('es-CO', {
       style: 'currency',
       currency: normalized,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
     });
     CURRENCY_FORMATTER_CACHE.set(normalized, formatter);
     return formatter;
@@ -31,25 +31,26 @@ function getCurrencyFormatter(currency: string): Intl.NumberFormat | null {
 }
 
 /**
- * Convierte unidades menores enteras (centavos) a unidades principales decimales para
- * visualización en Excel/PDF.
+ * Convierte el monto almacenado en la unidad monetaria entera única del sistema a número
+ * exacto para Excel/PDF sin reescalar ni dividir entre 100.
  */
-export function minorUnitsToMajor(amountMinor: number | bigint): number {
-  return Number(amountMinor) / 100;
+export function toReportMoneyAmount(amount: number | bigint): number {
+  return Number(amount);
 }
 
 /**
- * Formatea un monto en unidades menores respetando moneda y configuración regional `es-CO`.
+ * Formatea un monto entero respetando la unidad monetaria única del sistema y la
+ * configuración regional `es-CO` (p. ej. `900000` -> `$ 900.000`).
  */
-export function formatCurrencyEsCo(amountMinor: number | bigint, currency: string): string {
-  const major = minorUnitsToMajor(amountMinor);
+export function formatCurrencyEsCo(amount: number | bigint, currency: string): string {
+  const numericAmount = toReportMoneyAmount(amount);
   const formatter = getCurrencyFormatter(currency);
   if (!formatter) {
-    return `${currency.toUpperCase()} ${PERCENT_FORMATTER.format(major)}`;
+    return `${currency.toUpperCase()} ${INTEGER_FORMATTER.format(numericAmount)}`;
   }
 
   // Normaliza NBSP (\u00a0 / \u202f) a espacio regular para legibilidad uniforme en PDF/XLSX.
-  return formatter.format(major).replace(/[\u00a0\u202f]/g, ' ');
+  return formatter.format(numericAmount).replace(/[\u00a0\u202f]/g, ' ');
 }
 
 export function formatIntegerEsCo(value: number): string {

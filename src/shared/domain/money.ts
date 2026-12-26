@@ -19,8 +19,10 @@ export class CurrencyMismatchError extends DomainError {
 export const CURRENCY_CODE_REGEX = /^[A-Z]{3}$/;
 
 /**
- * Representa dinero en unidades menores usando `bigint` para evitar errores de punto
- * flotante. Nunca acepta decimales ni valores fuera de rango seguro.
+ * Unidad monetaria única de FinanceOS: todos los montos se almacenan, calculan y exponen
+ * como enteros exactos en `bigint` (pesos/unidades enteras sin centavos fraccionarios; ej.
+ * `900000` representa `$900.000` en base de datos, API, pantalla, Excel y PDF).
+ * Nunca acepta decimales ni valores fuera de rango seguro.
  */
 export class Money {
   private constructor(
