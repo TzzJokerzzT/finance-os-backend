@@ -26,7 +26,11 @@ export class CloseBudgetPeriodUseCase {
     private readonly clock: Clock,
   ) {}
 
-  private async closeOne(budget: BudgetRecord, now: Date): Promise<ClosedBudgetPeriodResponse> {
+  private async closeOne(
+    budget: BudgetRecord,
+    now: Date,
+    timezone?: string,
+  ): Promise<ClosedBudgetPeriodResponse> {
     if (now.getTime() < budget.endDate.getTime()) {
       throw new BudgetPeriodNotEndedError();
     }
@@ -52,6 +56,7 @@ export class CloseBudgetPeriodUseCase {
           periodType: budget.periodType,
           startDate: budget.startDate,
           endDate: budget.endDate,
+          timezone,
         })
       : null;
 
@@ -75,17 +80,19 @@ export class CloseBudgetPeriodUseCase {
   async executeOne(input: {
     workspaceId: string;
     budgetId: string;
+    timezone?: string;
   }): Promise<ClosedBudgetPeriodResponse> {
     const budget = await this.budgets.findByIdInWorkspace(input.workspaceId, input.budgetId);
     if (!budget) {
       throw new BudgetNotFoundError();
     }
 
-    return this.closeOne(budget, this.clock.now());
+    return this.closeOne(budget, this.clock.now(), input.timezone);
   }
 
   async executeExpired(input: {
     workspaceId: string;
+    timezone?: string;
   }): Promise<{ closed: ClosedBudgetPeriodResponse[] }> {
     const now = this.clock.now();
     const activeBudgets = await this.budgets.listForWorkspace({
@@ -97,7 +104,7 @@ export class CloseBudgetPeriodUseCase {
     const closed: ClosedBudgetPeriodResponse[] = [];
 
     for (const budget of expired) {
-      closed.push(await this.closeOne(budget, now));
+      closed.push(await this.closeOne(budget, now, input.timezone));
     }
 
     return { closed };
