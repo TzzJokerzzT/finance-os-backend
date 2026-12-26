@@ -533,8 +533,10 @@ describe('Autenticación', () => {
   });
 
   describe('límite de intentos', () => {
-    it('bloquea el login tras superar el límite configurado', async () => {
-      const limited = await createTestApp({ config: { THROTTLE_AUTH_LIMIT: 3 } });
+    it('bloquea el login tras superar el límite configurado e incluye cabecera Retry-After (KAN-325)', async () => {
+      const limited = await createTestApp({
+        config: { THROTTLE_AUTH_LIMIT: 3, THROTTLE_TTL_SECONDS: 60 },
+      });
 
       try {
         await register(limited).expect(201);
@@ -543,9 +545,9 @@ describe('Autenticación', () => {
           await login(limited, 'ana.perez@example.com', 'clave-incorrecta').expect(401);
         }
 
-        const blocked = await login(limited, 'ana.perez@example.com', 'clave-incorrecta').expect(
-          429,
-        );
+        const blocked = await login(limited, 'ana.perez@example.com', 'clave-incorrecta')
+          .set('Origin', 'http://localhost:3000')
+          .expect(429);
 
         expect(blocked.body).toEqual({
           status: 'error',
@@ -553,9 +555,37 @@ describe('Autenticación', () => {
           message: 'Demasiadas solicitudes. Espera un momento antes de reintentar.',
           errors: { code: 'TOO_MANY_REQUESTS', fields: null },
         });
+
+        const retryAfter = Number(blocked.headers['retry-after']);
+        expect(Number.isInteger(retryAfter)).toBe(true);
+        expect(retryAfter).toBeGreaterThanOrEqual(1);
+        expect(retryAfter).toBeLessThanOrEqual(60);
+
+        const exposedHeaders = String(blocked.headers['access-control-expose-headers'] ?? '');
+        expect(exposedHeaders).toContain('Retry-After');
       } finally {
         await limited.close();
       }
     });
+
+    it('permite 20 llamadas a GET /auth/me en un minuto con sesión válida sin usar el límite de login (KAN-325)', async () => {
+      const limited = await createTestApp({
+        config: {
+          THROTTLE_AUTH_LIMIT: 5,
+          THROTTLE_GLOBAL_LIMIT: 100,
+        },
+      });
+
+      try {
+        const registered = await register(limited).expect(201);
+        const cookie = sessionCookieOf(registered);
+
+        for (let i = 0; i < 20; i += 1) {
+          await request(server(limited)).get(`${API}/me`).set('Cookie', cookie).expect(200);
+        }
+      } finally {
+        await limited.close();
+      }
+    }, 90_000);
   });
 });

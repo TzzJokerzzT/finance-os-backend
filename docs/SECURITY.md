@@ -10,7 +10,7 @@ El asistente en lenguaje natural (`KAN-193`) y el resto de módulos de reportes 
 | `POST /api/v1/auth/register` | ninguna | `register` (5/min por defecto) |
 | `POST /api/v1/auth/login` | ninguna | `auth` (10/min por defecto) |
 | `POST /api/v1/auth/logout` | cookie de sesión | `auth` |
-| `GET /api/v1/auth/me` | cookie de sesión | `auth` |
+| `GET /api/v1/auth/me` | cookie de sesión | `global` (100/min por defecto) |
 | `GET /api/v1/users/me` | cookie de sesión | `global` |
 | `PATCH /api/v1/users/me` | cookie de sesión | `global` |
 | `PATCH /api/v1/users/me/password` | cookie de sesión | `auth` |

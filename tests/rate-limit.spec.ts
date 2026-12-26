@@ -75,13 +75,16 @@ describe('Almacenamiento del rate limiting', () => {
         totalHits: 2,
         isBlocked: false,
       });
-      expect(await storage.increment('ip', 60_000, 2, 30_000, 'auth')).toMatchObject({
-        isBlocked: true,
-      });
-      // Mientras el bloqueo siga vivo no se vuelve a permitir el paso.
-      expect(await storage.increment('ip', 60_000, 2, 30_000, 'auth')).toMatchObject({
-        isBlocked: true,
-      });
+      const firstBlock = await storage.increment('ip', 60_000, 2, 30_000, 'auth');
+      expect(firstBlock).toMatchObject({ isBlocked: true });
+      expect(firstBlock.retryAfterMs).toBeGreaterThan(0);
+      expect(firstBlock.retryAfterMs).toBeLessThanOrEqual(30_000);
+
+      // Mientras el bloqueo siga vivo no se vuelve a permitir el paso y expone el tiempo restante.
+      const stillBlocked = await storage.increment('ip', 60_000, 2, 30_000, 'auth');
+      expect(stillBlocked).toMatchObject({ isBlocked: true });
+      expect(stillBlocked.retryAfterMs).toBeGreaterThan(0);
+      expect(stillBlocked.retryAfterMs).toBeLessThanOrEqual(30_000);
     });
 
     it(`separa los contadores por clave (${name})`, async () => {

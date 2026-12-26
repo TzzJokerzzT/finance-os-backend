@@ -92,6 +92,12 @@ export function apiSuccessEnvelopeSchema(
 export function ApiTooManyRequestsErrorResponse(): MethodDecorator & ClassDecorator {
   return ApiTooManyRequestsResponse({
     description: 'Límite de solicitudes excedido para el perfil de la ruta.',
+    headers: {
+      'Retry-After': {
+        description: 'Segundos aproximados antes de poder reintentar la petición.',
+        schema: { type: 'integer', example: 60 },
+      },
+    },
     schema: {
       ...apiErrorSchema,
       example: apiErrorExample({

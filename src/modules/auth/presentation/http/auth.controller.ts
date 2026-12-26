@@ -127,9 +127,10 @@ export class AuthController {
     clearSessionCookie(this.config, response);
   }
 
+  // Usa el perfil `global` (lectura de sesión, 100/min por defecto) en lugar del límite
+  // estricto de `auth` pensado para frenar fuerza bruta en login (KAN-298 / KAN-325).
   @Get('me')
   @ApiMeDocs()
-  @RateLimitProfileDecorator('auth')
   @UseGuards(SessionGuard)
   @ResponseMessage(AUTH_MESSAGES.sessionActive)
   me(@CurrentIdentity() identity: SessionIdentity): SessionIdentity {
