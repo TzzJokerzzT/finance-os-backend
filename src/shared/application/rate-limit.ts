@@ -4,6 +4,8 @@ export type RateLimitProfile = 'global' | 'auth' | 'register';
 export interface RateLimitRecord {
   totalHits: number;
   isBlocked: boolean;
+  /** Milisegundos restantes hasta que venza el bloqueo (presente cuando `isBlocked` es `true`). */
+  retryAfterMs?: number;
 }
 
 /**

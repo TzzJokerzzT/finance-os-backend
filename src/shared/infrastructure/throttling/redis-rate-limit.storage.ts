@@ -43,7 +43,7 @@ export class RedisRateLimitStorage implements RateLimitStorage {
       const blockedFor = await this.timeToLive(blockKey);
 
       if (blockedFor > 0) {
-        return { totalHits: limit + 1, isBlocked: true };
+        return { totalHits: limit + 1, isBlocked: true, retryAfterMs: blockedFor };
       }
 
       const totalHits = await this.withTimeout(this.client.incr(hitsKey));
@@ -55,7 +55,7 @@ export class RedisRateLimitStorage implements RateLimitStorage {
       if (totalHits > limit) {
         await this.withTimeout(this.client.set(blockKey, 1, { px: blockDurationMs }));
 
-        return { totalHits, isBlocked: true };
+        return { totalHits, isBlocked: true, retryAfterMs: blockDurationMs };
       }
 
       return { totalHits, isBlocked: false };

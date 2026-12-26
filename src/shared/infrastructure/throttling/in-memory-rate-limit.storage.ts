@@ -23,7 +23,11 @@ export class InMemoryRateLimitStorage implements RateLimitStorage {
     const current = this.entries.get(key);
 
     if (current && current.blockedUntil > now) {
-      return { totalHits: current.hits + 1, isBlocked: true };
+      return {
+        totalHits: current.hits + 1,
+        isBlocked: true,
+        retryAfterMs: current.blockedUntil - now,
+      };
     }
 
     const entry: Entry =
@@ -37,7 +41,7 @@ export class InMemoryRateLimitStorage implements RateLimitStorage {
       entry.blockedUntil = now + blockDurationMs;
       this.entries.set(key, entry);
 
-      return { totalHits: entry.hits, isBlocked: true };
+      return { totalHits: entry.hits, isBlocked: true, retryAfterMs: blockDurationMs };
     }
 
     this.entries.set(key, entry);

@@ -1,5 +1,5 @@
 import { type CanActivate, type ExecutionContext, Inject, Injectable } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import {
   RATE_LIMIT_STORAGE,
   type RateLimitProfile,
@@ -28,7 +28,9 @@ export class RateLimitGuard implements CanActivate {
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const request = context.switchToHttp().getRequest<Request>();
+    const http = context.switchToHttp();
+    const request = http.getRequest<Request>();
+    const response = http.getResponse<Response | undefined>();
     const profile: RateLimitProfile =
       (Reflect.getMetadata(RATE_LIMIT_PROFILE_KEY, context.getHandler()) as
         | RateLimitProfile
@@ -40,6 +42,11 @@ export class RateLimitGuard implements CanActivate {
     const record = await this.storage.increment(key, ttlMs, limit, ttlMs, profile);
 
     if (record.isBlocked) {
+      const retryAfterSeconds = Math.max(1, Math.ceil((record.retryAfterMs ?? ttlMs) / 1000));
+      if (response && typeof response.setHeader === 'function') {
+        response.setHeader('Retry-After', String(retryAfterSeconds));
+      }
+
       throw new AppException({
         code: 'TOO_MANY_REQUESTS',
         status: 429,
