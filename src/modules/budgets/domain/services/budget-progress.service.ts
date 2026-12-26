@@ -1,3 +1,11 @@
+import {
+  addCalendarMonths,
+  daysInMonth,
+  endOfLocalDay,
+  getZonedParts,
+  isValidTimeZone,
+  startOfLocalDay,
+} from '../../../../shared/domain/zoned-date.js';
 import type { BudgetPeriodType } from '../entities/budget.js';
 
 export type BudgetHealthStatus = 'ON_TRACK' | 'WARNING' | 'EXCEEDED';
@@ -86,22 +94,59 @@ export const BudgetRolloverService = {
     return input.allowNegativeRollover ? diff : 0n;
   },
 
-  nextPeriodBounds(input: { periodType: BudgetPeriodType; startDate: Date; endDate: Date }): {
+  nextPeriodBounds(input: {
+    periodType: BudgetPeriodType;
+    startDate: Date;
+    endDate: Date;
+    timezone?: string;
+  }): {
     startDate: Date;
     endDate: Date;
   } {
-    if (
-      input.periodType === 'MONTHLY' &&
-      input.startDate.getUTCDate() === 1 &&
-      input.startDate.getUTCHours() === 0 &&
-      input.startDate.getUTCMinutes() === 0
-    ) {
-      const year = input.startDate.getUTCFullYear();
-      const month = input.startDate.getUTCMonth();
-      const nextStart = new Date(Date.UTC(year, month + 1, 1, 0, 0, 0, 0));
-      const nextEnd = new Date(Date.UTC(year, month + 2, 1, 0, 0, 0, 0) - 1);
+    if (input.periodType === 'MONTHLY') {
+      const candidateZones: string[] = [];
+      if (input.timezone && isValidTimeZone(input.timezone)) {
+        candidateZones.push(input.timezone);
+      }
+      // Compatibilidad con presupuestos mensuales previos a KAN-294 guardados en medianoche UTC:
+      // evita huecos o solapamientos mientras corre la migración de datos históricos.
+      if (!candidateZones.includes('UTC')) {
+        candidateZones.push('UTC');
+      }
 
-      return { startDate: nextStart, endDate: nextEnd };
+      for (const zone of candidateZones) {
+        if (input.startDate.getUTCMilliseconds() !== 0) {
+          break;
+        }
+        const startParts = getZonedParts(input.startDate, zone);
+        if (
+          startParts.day === 1 &&
+          startParts.hour === 0 &&
+          startParts.minute === 0 &&
+          startParts.second === 0
+        ) {
+          const nextMonth = addCalendarMonths(
+            {
+              year: startParts.year,
+              month: startParts.month,
+              day: 1,
+              hour: 0,
+              minute: 0,
+              second: 0,
+            },
+            1,
+          );
+          const nextStart = startOfLocalDay(nextMonth.year, nextMonth.month, 1, zone);
+          const nextEnd = endOfLocalDay(
+            nextMonth.year,
+            nextMonth.month,
+            daysInMonth(nextMonth.year, nextMonth.month),
+            zone,
+          );
+
+          return { startDate: nextStart, endDate: nextEnd };
+        }
+      }
     }
 
     const durationMs = Math.max(1, input.endDate.getTime() - input.startDate.getTime());
