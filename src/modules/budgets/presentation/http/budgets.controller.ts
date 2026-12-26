@@ -123,7 +123,10 @@ export class BudgetsController {
   async closeExpired(
     @CurrentWorkspace() workspace: WorkspaceMembership,
   ): Promise<{ closed: ClosedBudgetPeriodResponse[] }> {
-    return this.closePeriod.executeExpired({ workspaceId: workspace.workspaceId });
+    return this.closePeriod.executeExpired({
+      workspaceId: workspace.workspaceId,
+      timezone: workspace.timezone,
+    });
   }
 
   @Get(':id')
@@ -200,6 +203,7 @@ export class BudgetsController {
     return this.closePeriod.executeOne({
       workspaceId: workspace.workspaceId,
       budgetId: id,
+      timezone: workspace.timezone,
     });
   }
 }

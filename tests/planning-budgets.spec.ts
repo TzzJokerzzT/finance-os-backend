@@ -307,4 +307,69 @@ describe('Presupuestos, consumo, alertas y rollover', () => {
       .set('Cookie', ana.cookie)
       .expect(409);
   });
+
+  it('cierra presupuestos mensuales en zona horaria America/Bogota cubriendo el mes completo siguiente (KAN-324)', async () => {
+    const ana = await setupUser(context, 'ana.kan324@example.com');
+
+    // Noviembre 2026 en America/Bogota (30 días): 2026-11-01 00:00 COT .. 2026-11-30 23:59:59.999 COT
+    const novBudget = await request(server(context))
+      .post(BUDGETS_API)
+      .set('Cookie', ana.cookie)
+      .send({
+        categoryId: ana.expenseCatId,
+        name: 'Noviembre Bogotá',
+        periodType: 'MONTHLY',
+        startDate: '2026-11-01T05:00:00.000Z',
+        endDate: '2026-12-01T04:59:59.999Z',
+        limitAmount: 1_000_000,
+        rolloverEnabled: true,
+      })
+      .expect(201);
+
+    const closed = await request(server(context))
+      .post(`${BUDGETS_API}/${novBudget.body.data.id}/close-period`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+
+    // Diciembre 2026 completo (31 días) en America/Bogota: NO debe terminar el 30 dic (2026-12-31T04:59:59.999Z)
+    expect(closed.body.data.nextBudget).toMatchObject({
+      startDate: '2026-12-01T05:00:00.000Z',
+      endDate: '2027-01-01T04:59:59.999Z',
+      rolloverAmount: 1_000_000,
+      status: 'ACTIVE',
+    });
+
+    // También verifica cierre masivo /close-expired-periods con zona horaria del workspace
+    const octBudget = await request(server(context))
+      .post(BUDGETS_API)
+      .set('Cookie', ana.cookie)
+      .send({
+        categoryId: ana.secondExpenseCatId,
+        name: 'Febrero 2026 Bogotá (28 días)',
+        periodType: 'MONTHLY',
+        startDate: '2026-02-01T05:00:00.000Z',
+        endDate: '2026-03-01T04:59:59.999Z',
+        limitAmount: 500_000,
+        rolloverEnabled: true,
+      })
+      .expect(201);
+
+    const batchClosed = await request(server(context))
+      .post(`${BUDGETS_API}/close-expired-periods`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+
+    const marResult = (
+      batchClosed.body.data.closed as Array<{
+        closedBudget: { id: string };
+        nextBudget: { startDate: string; endDate: string } | null;
+      }>
+    ).find((entry) => entry.closedBudget.id === octBudget.body.data.id);
+
+    // Marzo 2026 completo (31 días) tras febrero de 28 días
+    expect(marResult?.nextBudget).toMatchObject({
+      startDate: '2026-03-01T05:00:00.000Z',
+      endDate: '2026-04-01T04:59:59.999Z',
+    });
+  });
 });
