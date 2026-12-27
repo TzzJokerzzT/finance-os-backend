@@ -884,4 +884,158 @@ describe('Analytics Dashboard, Series, Comparison & Anomalies (E4 / KAN-6)', () 
       netWorth: -16_537_001,
     });
   }, 120_000);
+
+  it('conserva el historial de patrimonio neto al saldar una deuda (PAID_OFF) y excluye deudas canceladas (KAN-299)', async () => {
+    const ana = await registerUser(context, 'ana.kan299.paidoff@example.com');
+
+    const bank = await post(context, ACCOUNTS_API, ana.cookie, {
+      name: 'Cuenta Principal',
+      type: 'CHECKING',
+      initialBalance: 5_000_000,
+      openedAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    await post(context, DEBTS_API, ana.cookie, {
+      name: 'Préstamo Largo Plazo',
+      creditor: 'Banco A',
+      type: 'BANK_LOAN',
+      initialPrincipal: 10_000_000,
+      annualRateBps: 1200,
+      interestMethod: 'FRENCH',
+      frequency: 'MONTHLY',
+      totalInstallments: 24,
+      startDate: '2026-12-01T12:00:00.000Z',
+      nextDueDate: '2027-01-01T12:00:00.000Z',
+    });
+
+    const shortLoan = await post(context, DEBTS_API, ana.cookie, {
+      name: 'Préstamo Corto',
+      creditor: 'Banco B',
+      type: 'PERSONAL_LOAN',
+      initialPrincipal: 1_000_000,
+      annualRateBps: 0,
+      interestMethod: 'ZERO_INTEREST',
+      frequency: 'MONTHLY',
+      totalInstallments: 1,
+      startDate: '2026-12-01T12:00:00.000Z',
+      nextDueDate: '2026-12-27T12:00:00.000Z',
+    });
+
+    const cancelledLoan = await post(context, DEBTS_API, ana.cookie, {
+      name: 'Préstamo Anulado',
+      creditor: 'Banco C',
+      type: 'PERSONAL_LOAN',
+      initialPrincipal: 500_000,
+      annualRateBps: 0,
+      interestMethod: 'ZERO_INTEREST',
+      frequency: 'MONTHLY',
+      totalInstallments: 1,
+      startDate: '2026-12-01T12:00:00.000Z',
+      nextDueDate: '2026-12-27T12:00:00.000Z',
+    });
+
+    await request(server(context))
+      .patch(`${DEBTS_API}/${cancelledLoan.id}`)
+      .set('Cookie', ana.cookie)
+      .send({ status: 'CANCELLED' })
+      .expect(200);
+
+    // 1. Antes de saldar el préstamo corto: 1/12/2026 debe tener pasivos $11.000.000 y patrimonio -$6.000.000
+    const evoBefore = await request(server(context))
+      .get(
+        `${ANALYTICS_API}/series/net-worth-evolution?from=2026-12-01&to=2026-12-27&granularity=DAY`,
+      )
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    const pointsBefore = evoBefore.body.data.byCurrency[0].points as Array<{
+      date: string;
+      totalAssets: number;
+      totalLiabilities: number;
+      netWorth: number;
+    }>;
+    const dec1Before = pointsBefore.find((point) => point.date === '2026-12-01');
+    expect(dec1Before).toMatchObject({
+      totalAssets: 5_000_000,
+      totalLiabilities: 11_000_000,
+      netWorth: -6_000_000,
+    });
+
+    // 2. Saldar el 100% del capital el 27/12/2026 -> pasa a estado PAID_OFF
+    await post(context, `${DEBTS_API}/${shortLoan.id}/payments`, ana.cookie, {
+      sourceAccountId: bank.id,
+      principalAmount: 1_000_000,
+      interestAmount: 0,
+      occurredAt: '2026-12-27T15:00:00.000Z',
+    });
+
+    const paidOffDebtRes = await request(server(context))
+      .get(`${DEBTS_API}/${shortLoan.id}`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    expect(paidOffDebtRes.body.data.status).toBe('PAID_OFF');
+
+    // 3. Después de saldar: los días anteriores NO cambian y el día del pago NO dibuja caída fantasma
+    const evoAfter = await request(server(context))
+      .get(
+        `${ANALYTICS_API}/series/net-worth-evolution?from=2026-12-01&to=2026-12-27&granularity=DAY`,
+      )
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    const pointsAfter = evoAfter.body.data.byCurrency[0].points as Array<{
+      date: string;
+      totalAssets: number;
+      totalLiabilities: number;
+      netWorth: number;
+    }>;
+    const dec1After = pointsAfter.find((point) => point.date === '2026-12-01');
+    const dec26After = pointsAfter.find((point) => point.date === '2026-12-26');
+    const dec27After = pointsAfter.find((point) => point.date === '2026-12-27');
+
+    expect(dec1After).toMatchObject({
+      totalAssets: 5_000_000,
+      totalLiabilities: 11_000_000,
+      netWorth: -6_000_000,
+    });
+    expect(dec26After).toMatchObject({
+      totalAssets: 5_000_000,
+      totalLiabilities: 11_000_000,
+      netWorth: -6_000_000,
+    });
+    expect(dec27After).toMatchObject({
+      totalAssets: 4_000_000,
+      totalLiabilities: 10_000_000,
+      netWorth: -6_000_000,
+    });
+
+    // 4. Corte histórico en /net-worth y /analytics/overview + /compare también son consistentes
+    const historicalNw = await request(server(context))
+      .get(`${NET_WORTH_API}?asOf=${encodeURIComponent('2026-12-15T23:59:59.000Z')}`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    expect(historicalNw.body.data.byCurrency[0]).toMatchObject({
+      totalAssets: 5_000_000,
+      totalLiabilities: 11_000_000,
+      netWorth: -6_000_000,
+    });
+
+    const ovAfter = await request(server(context))
+      .get(`${ANALYTICS_API}/overview?from=2026-12-01&to=2026-12-31`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    expect(ovAfter.body.data.kpisByCurrency[0]).toMatchObject({
+      totalAssets: 4_000_000,
+      activeDebtPrincipal: 10_000_000,
+      totalLiabilities: 10_000_000,
+      netWorth: -6_000_000,
+    });
+
+    const cmpAfter = await request(server(context))
+      .get(`${ANALYTICS_API}/compare?from=2026-12-27&to=2026-12-27&mode=PREVIOUS_PERIOD`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    expect(cmpAfter.body.data.byCurrency[0].netWorthEnd).toMatchObject({
+      previous: -6_000_000,
+      current: -6_000_000,
+    });
+  }, 120_000);
 });
