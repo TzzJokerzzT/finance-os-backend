@@ -58,17 +58,22 @@ export class GetAnalyticsOverviewUseCase {
       : allAccounts;
 
     const ledgerSums = await this.ledger.getAccountJournalSums(input.workspaceId, period.to);
-    const netWorthResult = NetWorthService.calculate(scopedAccounts, ledgerSums, period.to);
+    const activeDebtByCurrency = await this.analytics.getActiveDebtPrincipalByCurrency({
+      workspaceId: input.workspaceId,
+      asOf: period.to,
+      currency: input.currency,
+    });
+    const netWorthResult = NetWorthService.calculate(
+      scopedAccounts,
+      ledgerSums,
+      period.to,
+      activeDebtByCurrency,
+    );
 
     const flowTotals = await this.analytics.getFlowTotalsByCurrency({
       workspaceId: input.workspaceId,
       from: period.from,
       to: period.to,
-      currency: input.currency,
-    });
-    const activeDebtByCurrency = await this.analytics.getActiveDebtPrincipalByCurrency({
-      workspaceId: input.workspaceId,
-      asOf: period.to,
       currency: input.currency,
     });
     const accumulatedSavingsByCurrency = await this.analytics.getAccumulatedSavingsByCurrency({
@@ -121,12 +126,12 @@ export class GetAnalyticsOverviewUseCase {
       const nw = netWorthByCurrency.get(currency);
       const flow = flowByCurrency.get(currency);
       const totalAssets = nw?.totalAssets ?? 0n;
-      const totalLiabilities = nw?.totalLiabilities ?? 0n;
-      const netWorth = nw?.netWorth ?? 0n;
+      const creditCardDebt = nw?.creditCardLiabilities ?? 0n;
+      const activeDebtPrincipal = nw?.loanLiabilities ?? activeDebtByCurrency.get(currency) ?? 0n;
+      const totalLiabilities = nw?.totalLiabilities ?? creditCardDebt + activeDebtPrincipal;
+      const netWorth = nw?.netWorth ?? totalAssets - totalLiabilities;
       const availableBalance = availableByCurrency.get(currency) ?? 0n;
-      const creditCardDebt = totalLiabilities;
-      const activeDebtPrincipal = activeDebtByCurrency.get(currency) ?? 0n;
-      const totalDebt = creditCardDebt + activeDebtPrincipal;
+      const totalDebt = totalLiabilities;
       const income = flow?.income ?? 0n;
       const expenses = flow?.expenses ?? 0n;
       const netFlow = income - expenses;
@@ -148,7 +153,8 @@ export class GetAnalyticsOverviewUseCase {
       };
     });
 
-    const isEmpty = allAccounts.length === 0 && txCountInPeriod === 0;
+    const isEmpty =
+      allAccounts.length === 0 && txCountInPeriod === 0 && activeDebtByCurrency.size === 0;
     const hasDataInPeriod = txCountInPeriod > 0;
     let emptyState: EmptyStateView | null = null;
     if (isEmpty) {

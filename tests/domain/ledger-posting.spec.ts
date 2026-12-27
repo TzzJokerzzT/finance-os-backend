@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { UnbalancedJournalEntriesError } from '../../src/modules/ledger/domain/errors/ledger.errors.js';
 import {
   type AccountLedgerSeed,
+  deriveDebtPrincipalByCurrency,
   NetWorthService,
 } from '../../src/modules/ledger/domain/services/net-worth.service.js';
 import { PostingService } from '../../src/modules/ledger/domain/services/posting.service.js';
@@ -193,7 +194,73 @@ describe('NetWorthService (clasificación activo/pasivo)', () => {
         currency: 'COP',
         totalAssets: 2_350_000n,
         totalLiabilities: 300_000n,
+        creditCardLiabilities: 300_000n,
+        loanLiabilities: 0n,
         netWorth: 2_050_000n,
+      },
+    ]);
+  });
+
+  it('descuenta préstamos activos junto con tarjetas de crédito en el patrimonio neto (KAN-299)', () => {
+    const accounts: AccountLedgerSeed[] = [
+      {
+        id: 'acc-bank',
+        ledgerAccountId: 'l-bank',
+        name: 'Cuenta Principal',
+        type: 'CHECKING',
+        currency: 'COP',
+        initialBalance: 5_062_999n,
+        openedAt: new Date('2026-01-01T00:00:00Z'),
+        isActive: true,
+        creditLimit: null,
+      },
+      {
+        id: 'acc-cc',
+        ledgerAccountId: 'l-cc',
+        name: 'Tarjeta',
+        type: 'CREDIT_CARD',
+        currency: 'COP',
+        initialBalance: 500_000n,
+        openedAt: new Date('2026-01-01T00:00:00Z'),
+        isActive: true,
+        creditLimit: 2_000_000n,
+      },
+    ];
+
+    const loanLiabilities = deriveDebtPrincipalByCurrency(
+      [
+        {
+          id: 'debt-1',
+          currency: 'COP',
+          initialPrincipal: 22_000_000n,
+          startDate: new Date('2026-01-01T00:00:00Z'),
+        },
+        {
+          id: 'debt-future',
+          currency: 'COP',
+          initialPrincipal: 5_000_000n,
+          startDate: new Date('2027-01-01T00:00:00Z'),
+        },
+      ],
+      new Map([['debt-1', 900_000n]]),
+      new Date('2026-12-31T23:59:59.999Z'),
+    );
+
+    const result = NetWorthService.calculate(
+      accounts,
+      new Map(),
+      new Date('2026-12-31T23:59:59.999Z'),
+      loanLiabilities,
+    );
+
+    expect(result.byCurrency).toEqual([
+      {
+        currency: 'COP',
+        totalAssets: 5_062_999n,
+        totalLiabilities: 21_600_000n,
+        creditCardLiabilities: 500_000n,
+        loanLiabilities: 21_100_000n,
+        netWorth: -16_537_001n,
       },
     ]);
   });

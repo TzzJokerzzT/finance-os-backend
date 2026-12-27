@@ -232,7 +232,11 @@ export class DrizzleAnalyticsRepository implements AnalyticsRepository {
     asOf: Date;
     currency?: string;
   }): Promise<Map<string, bigint>> {
-    const debtConditions = [eq(debts.workspaceId, input.workspaceId), eq(debts.status, 'ACTIVE')];
+    const debtConditions = [
+      eq(debts.workspaceId, input.workspaceId),
+      eq(debts.status, 'ACTIVE'),
+      lte(debts.startDate, input.asOf),
+    ];
     if (input.currency) {
       debtConditions.push(eq(debts.currency, input.currency));
     }

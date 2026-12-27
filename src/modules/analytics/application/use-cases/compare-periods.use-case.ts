@@ -82,15 +82,28 @@ export class ComparePeriodsUseCase {
       previousPeriod.to,
     );
 
+    const currentDebtPrincipal = await this.analytics.getActiveDebtPrincipalByCurrency({
+      workspaceId: input.workspaceId,
+      asOf: currentPeriod.to,
+      currency: input.currency,
+    });
+    const previousDebtPrincipal = await this.analytics.getActiveDebtPrincipalByCurrency({
+      workspaceId: input.workspaceId,
+      asOf: previousPeriod.to,
+      currency: input.currency,
+    });
+
     const currentNetWorth = NetWorthService.calculate(
       scopedAccounts,
       currentLedgerSums,
       currentPeriod.to,
+      currentDebtPrincipal,
     );
     const previousNetWorth = NetWorthService.calculate(
       scopedAccounts,
       previousLedgerSums,
       previousPeriod.to,
+      previousDebtPrincipal,
     );
 
     const currentFlows = await this.analytics.getFlowTotalsByCurrency({

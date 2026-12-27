@@ -1,10 +1,12 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, lte, sql } from 'drizzle-orm';
 import {
   type Database,
   DRIZZLE,
 } from '../../../../shared/infrastructure/database/database.module.js';
 import {
+  debtPayments,
+  debts,
   journalEntries,
   ledgerAccounts,
   transactions,
@@ -15,7 +17,12 @@ import type {
   LedgerRepository,
   SystemLedgerAccountRecord,
 } from '../../domain/ports/ledger.repository.js';
-import type { LedgerAccountSum } from '../../domain/services/net-worth.service.js';
+import {
+  type ActiveDebtSeed,
+  type DebtPrincipalPaymentEvent,
+  deriveDebtPrincipalByCurrency,
+  type LedgerAccountSum,
+} from '../../domain/services/net-worth.service.js';
 
 @Injectable()
 export class DrizzleLedgerRepository implements LedgerRepository {
@@ -131,6 +138,110 @@ export class DrizzleLedgerRepository implements LedgerRepository {
     }
 
     return map;
+  }
+
+  async getActiveDebtPrincipalByCurrency(
+    workspaceId: string,
+    asOf?: Date,
+    currency?: string,
+  ): Promise<Map<string, bigint>> {
+    const debtConditions = [eq(debts.workspaceId, workspaceId), eq(debts.status, 'ACTIVE')];
+    if (currency) {
+      debtConditions.push(eq(debts.currency, currency));
+    }
+    if (asOf) {
+      debtConditions.push(lte(debts.startDate, asOf));
+    }
+
+    const activeDebts: ActiveDebtSeed[] = await this.db
+      .select({
+        id: debts.id,
+        currency: debts.currency,
+        initialPrincipal: debts.initialPrincipal,
+        startDate: debts.startDate,
+      })
+      .from(debts)
+      .where(and(...debtConditions));
+
+    if (activeDebts.length === 0) {
+      return new Map();
+    }
+
+    const debtIds = activeDebts.map((debt) => debt.id);
+    const paymentConditions = [
+      eq(debtPayments.workspaceId, workspaceId),
+      inArray(debtPayments.debtId, debtIds),
+    ];
+    if (asOf) {
+      paymentConditions.push(lte(debtPayments.occurredAt, asOf));
+    }
+
+    const paymentRows = await this.db
+      .select({
+        debtId: debtPayments.debtId,
+        paidPrincipal: sql<string>`coalesce(sum(${debtPayments.principalAmount}), 0)::text`,
+      })
+      .from(debtPayments)
+      .where(and(...paymentConditions))
+      .groupBy(debtPayments.debtId);
+
+    const paidByDebt = new Map<string, bigint>();
+    for (const row of paymentRows) {
+      paidByDebt.set(row.debtId, BigInt(row.paidPrincipal));
+    }
+
+    return deriveDebtPrincipalByCurrency(activeDebts, paidByDebt, asOf);
+  }
+
+  async getActiveDebtTimelineUpTo(
+    workspaceId: string,
+    asOf: Date,
+    currency?: string,
+  ): Promise<{
+    debts: ActiveDebtSeed[];
+    payments: DebtPrincipalPaymentEvent[];
+  }> {
+    const debtConditions = [
+      eq(debts.workspaceId, workspaceId),
+      eq(debts.status, 'ACTIVE'),
+      lte(debts.startDate, asOf),
+    ];
+    if (currency) {
+      debtConditions.push(eq(debts.currency, currency));
+    }
+
+    const activeDebts: ActiveDebtSeed[] = await this.db
+      .select({
+        id: debts.id,
+        currency: debts.currency,
+        initialPrincipal: debts.initialPrincipal,
+        startDate: debts.startDate,
+      })
+      .from(debts)
+      .where(and(...debtConditions));
+
+    if (activeDebts.length === 0) {
+      return { debts: [], payments: [] };
+    }
+
+    const debtIds = activeDebts.map((debt) => debt.id);
+    const payments: DebtPrincipalPaymentEvent[] = await this.db
+      .select({
+        debtId: debtPayments.debtId,
+        principalAmount: debtPayments.principalAmount,
+        occurredAt: debtPayments.occurredAt,
+      })
+      .from(debtPayments)
+      .where(
+        and(
+          eq(debtPayments.workspaceId, workspaceId),
+          inArray(debtPayments.debtId, debtIds),
+          lte(debtPayments.occurredAt, asOf),
+        ),
+      )
+      .orderBy(asc(debtPayments.occurredAt));
+
+    return { debts: activeDebts, payments };
   }
 
   async verifyGlobalBalanceInvariant(workspaceId?: string): Promise<GlobalBalanceCheckResult> {

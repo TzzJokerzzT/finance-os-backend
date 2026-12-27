@@ -277,14 +277,15 @@ describe('Analytics Dashboard, Series, Comparison & Anomalies (E4 / KAN-6)', () 
     const cop = overview.kpisByCurrency[0];
 
     // Nota: la reversión se registra en clock.now() (> 2026-06-30), por lo que al cierre de
-    // junio el libro aún refleja el débito original de 150_000 en checking (netWorth = 12_700_000,
-    // idéntico a /net-worth?asOf=period.to), mientras los flujos excluyen original y REVERSAL.
+    // junio el libro aún refleja el débito original de 150_000 en checking. El patrimonio neto
+    // descuenta tanto la tarjeta (250_000) como el capital pendiente del préstamo (1_500_000):
+    // 12_950_000 - 1_750_000 = 11_200_000 (idéntico a /net-worth?asOf=period.to).
     expect(cop).toEqual({
       currency: 'COP',
-      netWorth: 12_700_000,
+      netWorth: 11_200_000,
       totalAssets: 12_950_000,
       availableBalance: 12_950_000,
-      totalLiabilities: 250_000,
+      totalLiabilities: 1_750_000,
       creditCardDebt: 250_000,
       activeDebtPrincipal: 1_500_000,
       totalDebt: 1_750_000,
@@ -749,5 +750,138 @@ describe('Analytics Dashboard, Series, Comparison & Anomalies (E4 / KAN-6)', () 
       .set('Cookie', ana.cookie)
       .expect(200);
     expect(after.body.data.items).toEqual(before.body.data.items);
+  }, 120_000);
+
+  it('descuenta préstamos activos en patrimonio neto de overview, /net-worth, evolución y comparación (KAN-299)', async () => {
+    const ana = await registerUser(context, 'ana.kan299@example.com');
+
+    const bank = await post(context, ACCOUNTS_API, ana.cookie, {
+      name: 'Cuenta Principal',
+      type: 'CHECKING',
+      initialBalance: 5_062_999,
+      openedAt: '2026-01-01T00:00:00.000Z',
+    });
+    await post(context, ACCOUNTS_API, ana.cookie, {
+      name: 'Tarjeta Oro',
+      type: 'CREDIT_CARD',
+      initialBalance: 500_000,
+      creditLimit: 5_000_000,
+      billingDay: 15,
+      paymentDueDay: 28,
+      openedAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    // Préstamo de $22.000.000 desde junio + abono de $900.000 a capital en junio -> deuda préstamos $21.100.000
+    // Para replicar exacto el caso QA: activos = 5_062_999 (sumamos ingreso de 900k para mantener 5_062_999 tras pago)
+    await post(context, TRANSACTIONS_API, ana.cookie, {
+      type: 'INCOME',
+      accountId: bank.id,
+      categoryId: ana.incomeCatId,
+      amount: 900_000,
+      occurredAt: '2026-06-01T15:00:00.000Z',
+      description: 'Reposición para abono',
+    });
+
+    const loan = await post(context, DEBTS_API, ana.cookie, {
+      name: 'Crédito Libre Inversión',
+      creditor: 'Banco Central',
+      type: 'BANK_LOAN',
+      initialPrincipal: 22_000_000,
+      annualRateBps: 1400,
+      interestMethod: 'FRENCH',
+      frequency: 'MONTHLY',
+      totalInstallments: 48,
+      startDate: '2026-06-01T12:00:00.000Z',
+      nextDueDate: '2026-07-01T12:00:00.000Z',
+    });
+
+    await post(context, `${DEBTS_API}/${loan.id}/payments`, ana.cookie, {
+      sourceAccountId: bank.id,
+      principalAmount: 900_000,
+      interestAmount: 0,
+      occurredAt: '2026-06-15T15:00:00.000Z',
+    });
+
+    // Al cierre de junio: activos = 5_062_999, tarjeta = 500_000, préstamo = 21_100_000
+    // totalLiabilities = totalDebt = 21_600_000, netWorth = 5_062_999 - 21_600_000 = -16_537_001
+    const q = 'from=2026-06-01&to=2026-06-30';
+    const ovRes = await request(server(context))
+      .get(`${ANALYTICS_API}/overview?${q}`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    const kpi = ovRes.body.data.kpisByCurrency[0];
+    expect(kpi).toMatchObject({
+      totalAssets: 5_062_999,
+      creditCardDebt: 500_000,
+      activeDebtPrincipal: 21_100_000,
+      totalLiabilities: 21_600_000,
+      totalDebt: 21_600_000,
+      netWorth: -16_537_001,
+    });
+
+    // /net-worth cuadra exactamente
+    const nwRes = await request(server(context))
+      .get(`${NET_WORTH_API}?asOf=${encodeURIComponent(ovRes.body.data.period.to)}`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    expect(nwRes.body.data.byCurrency[0]).toMatchObject({
+      totalAssets: 5_062_999,
+      totalLiabilities: 21_600_000,
+      netWorth: -16_537_001,
+    });
+
+    // Evolución mayo -> junio: en mayo el préstamo aún no existe (+4_562_999); en junio sí (-16_537_001)
+    const evoRes = await request(server(context))
+      .get(
+        `${ANALYTICS_API}/series/net-worth-evolution?from=2026-05-01&to=2026-06-30&granularity=MONTH`,
+      )
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    const points = evoRes.body.data.byCurrency[0].points as Array<{
+      date: string;
+      totalAssets: number;
+      totalLiabilities: number;
+      netWorth: number;
+    }>;
+    expect(points).toHaveLength(2);
+    expect(points[0]).toMatchObject({
+      totalAssets: 5_062_999,
+      totalLiabilities: 500_000,
+      netWorth: 4_562_999,
+    });
+    expect(points[1]).toMatchObject({
+      totalAssets: 5_062_999,
+      totalLiabilities: 21_600_000,
+      netWorth: -16_537_001,
+    });
+
+    // Comparación mes a mes refleja el mismo patrimonio de cierre
+    const cmpRes = await request(server(context))
+      .get(`${ANALYTICS_API}/compare?${q}&mode=MONTH_OVER_MONTH`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    expect(cmpRes.body.data.byCurrency[0].netWorthEnd).toMatchObject({
+      previous: 4_562_999,
+      current: -16_537_001,
+    });
+
+    // Pagar $1.000.000 solo de capital (0 interés) en julio mantiene neutro el patrimonio neto
+    await post(context, `${DEBTS_API}/${loan.id}/payments`, ana.cookie, {
+      sourceAccountId: bank.id,
+      principalAmount: 1_000_000,
+      interestAmount: 0,
+      occurredAt: '2026-07-05T15:00:00.000Z',
+    });
+
+    const julOv = await request(server(context))
+      .get(`${ANALYTICS_API}/overview?from=2026-07-01&to=2026-07-31`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    expect(julOv.body.data.kpisByCurrency[0]).toMatchObject({
+      totalAssets: 4_062_999,
+      activeDebtPrincipal: 20_100_000,
+      totalLiabilities: 20_600_000,
+      netWorth: -16_537_001,
+    });
   }, 120_000);
 });
