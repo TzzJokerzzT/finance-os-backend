@@ -25,6 +25,9 @@ export interface ReportTransactionRow {
   currency: string;
   amount: bigint;
   reversedAt: Date | null;
+  debtInterestAmount: bigint;
+  debtInsuranceAmount: bigint;
+  debtFeesAmount: bigint;
 }
 
 export interface ReportIncomeExpenseCategoryRow {

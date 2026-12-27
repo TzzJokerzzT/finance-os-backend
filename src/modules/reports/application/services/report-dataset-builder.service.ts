@@ -313,6 +313,8 @@ export class ReportDatasetBuilderService {
           bucket.income += row.amount;
         } else if (row.type === 'EXPENSE' || row.type === 'CREDIT_CARD_PURCHASE') {
           bucket.expenses += row.amount;
+        } else if (row.type === 'DEBT_PAYMENT') {
+          bucket.expenses += row.debtInterestAmount + row.debtInsuranceAmount + row.debtFeesAmount;
         }
       }
       totalsMap.set(row.currency, bucket);
@@ -324,11 +326,27 @@ export class ReportDatasetBuilderService {
         statusLabel = 'REVERTIDA';
       }
 
+      let categoryLabel = row.categoryName ?? 'Sin categoría';
+      if (!row.categoryName && row.type === 'DEBT_PAYMENT') {
+        const debtExpenseLabels: string[] = [];
+        if (row.debtInterestAmount > 0n) {
+          debtExpenseLabels.push('Intereses de deuda');
+        }
+        if (row.debtInsuranceAmount > 0n) {
+          debtExpenseLabels.push('Seguros de deuda');
+        }
+        if (row.debtFeesAmount > 0n) {
+          debtExpenseLabels.push('Comisiones de deuda');
+        }
+        categoryLabel =
+          debtExpenseLabels.length > 0 ? debtExpenseLabels.join(' / ') : 'Pago de deuda (capital)';
+      }
+
       return {
         occurredAt: row.occurredAt.toISOString(),
         type: TX_TYPE_LABELS[row.type] ?? row.type,
         accountName: row.accountName,
-        categoryName: row.categoryName ?? 'Sin categoría',
+        categoryName: categoryLabel,
         description: row.description,
         currency: row.currency,
         amountMinor: bigintToSafeNumber(row.amount),
