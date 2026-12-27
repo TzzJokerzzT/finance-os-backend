@@ -34,6 +34,8 @@ export interface GoalContributionView {
   goalId: string;
   transactionId: string;
   accountId: string;
+  sourceAccountId: string;
+  destinationAccountId: string;
   kind: GoalContributionKind;
   amount: number;
   occurredAt: Date;
@@ -84,6 +86,8 @@ export function toGoalContributionView(record: GoalContributionRecord): GoalCont
     goalId: record.goalId,
     transactionId: record.transactionId,
     accountId: record.accountId,
+    sourceAccountId: record.sourceAccountId,
+    destinationAccountId: record.destinationAccountId,
     kind: record.kind,
     amount: bigintToSafeNumber(record.amount),
     occurredAt: record.occurredAt,

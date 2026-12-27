@@ -83,9 +83,17 @@ export function ApiUpdateGoalDocs(): MethodDecorator {
 export function ApiListGoalContributionsDocs(): MethodDecorator {
   return applyDecorators(
     ApiProtectedGoalDocs(),
-    ApiOperation({ summary: 'Listar aportes y retiros vinculados a movimientos reales' }),
+    ApiOperation({
+      summary: 'Listar aportes y retiros vinculados a movimientos reales',
+      description:
+        'Devuelve cada movimiento con `accountId` (cuenta asociada a la meta), `sourceAccountId` (cuenta real de origen según la transacción vinculada) y `destinationAccountId` (cuenta real de destino según la transacción vinculada).',
+    }),
     ApiParam({ name: 'id', type: String }),
-    ApiResponse({ status: 200, description: 'Historial de aportes y retiros.' }),
+    ApiResponse({
+      status: 200,
+      description:
+        'Historial de aportes y retiros con `accountId`, `sourceAccountId` y `destinationAccountId`.',
+    }),
   );
 }
 
@@ -95,7 +103,7 @@ export function ApiContributeGoalDocs(): MethodDecorator {
     ApiOperation({
       summary: 'Aportar a una meta de ahorro vinculado a movimiento real',
       description:
-        'Vincula una transacción existente (`transactionId`), transfiere desde `sourceAccountId` o asigna dentro de la cuenta asociada sin duplicar patrimonio neto.',
+        'Vincula una transacción existente (`transactionId`), transfiere desde `sourceAccountId` o asigna dentro de la cuenta asociada sin duplicar patrimonio neto. Devuelve `sourceAccountId` y `destinationAccountId` reales.',
     }),
     ApiParam({ name: 'id', type: String }),
     ApiResponse({ status: 201, description: 'Aporte registrado.' }),
@@ -107,6 +115,8 @@ export function ApiWithdrawGoalDocs(): MethodDecorator {
     ApiProtectedGoalDocs(),
     ApiOperation({
       summary: 'Retirar de una meta de ahorro revirtiendo asignación o transfiriendo',
+      description:
+        'Revierte asignación interna o transfiere hacia `destinationAccountId`. Devuelve `sourceAccountId` (cuenta de la meta) y `destinationAccountId` real.',
     }),
     ApiParam({ name: 'id', type: String }),
     ApiResponse({ status: 201, description: 'Retiro registrado.' }),

@@ -31,7 +31,12 @@ export interface GoalContributionRecord {
   workspaceId: string;
   goalId: string;
   transactionId: string;
+  /** Cuenta asociada a la meta (conservada para cálculo de saldo asignado y compatibilidad). */
   accountId: string;
+  /** Cuenta real de origen del movimiento (derivada de la transacción vinculada). */
+  sourceAccountId: string;
+  /** Cuenta real de destino del movimiento (derivada de la transacción vinculada). */
+  destinationAccountId: string;
   kind: GoalContributionKind;
   amount: bigint;
   occurredAt: Date;

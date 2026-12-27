@@ -218,13 +218,33 @@ export class DrizzleSavingsGoalRepository implements SavingsGoalRepository {
   }
 
   async listContributions(workspaceId: string, goalId: string): Promise<GoalContributionRecord[]> {
-    return this.db
-      .select(CONTRIBUTION_COLUMNS)
+    const rows = await this.db
+      .select({
+        ...CONTRIBUTION_COLUMNS,
+        txAccountId: transactions.accountId,
+        txDestinationAccountId: transactions.destinationAccountId,
+      })
       .from(goalContributions)
+      .innerJoin(transactions, eq(transactions.id, goalContributions.transactionId))
       .where(
         and(eq(goalContributions.workspaceId, workspaceId), eq(goalContributions.goalId, goalId)),
       )
       .orderBy(desc(goalContributions.occurredAt), desc(goalContributions.createdAt));
+
+    return rows.map((row) => ({
+      id: row.id,
+      workspaceId: row.workspaceId,
+      goalId: row.goalId,
+      transactionId: row.transactionId,
+      accountId: row.accountId,
+      sourceAccountId: row.txAccountId,
+      destinationAccountId: row.txDestinationAccountId ?? row.accountId,
+      kind: row.kind,
+      amount: row.amount,
+      occurredAt: row.occurredAt,
+      notes: row.notes,
+      createdAt: row.createdAt,
+    }));
   }
 
   async recordMovementAtomic(input: RecordGoalMovementInput): Promise<GoalContributionRecord> {
@@ -234,8 +254,13 @@ export class DrizzleSavingsGoalRepository implements SavingsGoalRepository {
 
     return this.db.transaction(async (tx) => {
       let transactionId = input.existingTransactionId;
+      let sourceAccountId = input.accountId;
+      let destinationAccountId = input.accountId;
 
       if (input.newTransaction) {
+        sourceAccountId = input.newTransaction.accountId;
+        destinationAccountId = input.newTransaction.destinationAccountId ?? input.accountId;
+
         const [insertedTx] = await tx
           .insert(transactions)
           .values({
@@ -272,6 +297,25 @@ export class DrizzleSavingsGoalRepository implements SavingsGoalRepository {
             currency: line.currency,
           })),
         );
+      } else if (transactionId) {
+        const [existingTx] = await tx
+          .select({
+            accountId: transactions.accountId,
+            destinationAccountId: transactions.destinationAccountId,
+          })
+          .from(transactions)
+          .where(
+            and(
+              eq(transactions.workspaceId, input.workspaceId),
+              eq(transactions.id, transactionId),
+            ),
+          )
+          .limit(1);
+
+        if (existingTx) {
+          sourceAccountId = existingTx.accountId;
+          destinationAccountId = existingTx.destinationAccountId ?? input.accountId;
+        }
       }
 
       if (!transactionId) {
@@ -300,7 +344,14 @@ export class DrizzleSavingsGoalRepository implements SavingsGoalRepository {
         })
         .where(eq(savingsGoals.id, input.goalId));
 
-      return contribution as GoalContributionRecord;
+      return {
+        ...(contribution as Omit<
+          GoalContributionRecord,
+          'sourceAccountId' | 'destinationAccountId'
+        >),
+        sourceAccountId,
+        destinationAccountId,
+      };
     });
   }
 }
