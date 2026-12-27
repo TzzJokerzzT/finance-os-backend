@@ -144,8 +144,7 @@ export class DrizzleAnalyticsRepository implements AnalyticsRepository {
   }): Promise<CategoryBreakdownRow[]> {
     const conditions = [
       eq(journalEntries.workspaceId, input.workspaceId),
-      eq(categories.workspaceId, input.workspaceId),
-      eq(categories.type, input.type),
+      eq(ledgerAccounts.kind, input.type),
       eq(transactions.status, 'POSTED'),
       ne(transactions.type, 'REVERSAL'),
       isNull(transactions.reversedAt),
@@ -162,20 +161,36 @@ export class DrizzleAnalyticsRepository implements AnalyticsRepository {
         ? sql<string>`coalesce(sum(${journalEntries.debit} - ${journalEntries.credit}), 0)::text`
         : sql<string>`coalesce(sum(${journalEntries.credit} - ${journalEntries.debit}), 0)::text`;
 
+    // Usa LEFT JOIN a `categories` sobre cuentas contables de ingreso/gasto para incluir
+    // también cuentas de sistema como Intereses, Seguros y Comisiones de deuda (KAN-300).
     const rows = await this.db
       .select({
-        categoryId: categories.id,
-        categoryName: categories.name,
+        categoryId: sql<string>`coalesce(${categories.id}::text, ${ledgerAccounts.id}::text)`,
+        categoryName: sql<string>`coalesce(${categories.name}, ${ledgerAccounts.name})`,
         parentId: categories.parentId,
         currency: journalEntries.currency,
         amount: amountExpr,
         transactionCount: sql<string>`count(distinct ${transactions.id})::text`,
       })
       .from(journalEntries)
-      .innerJoin(categories, eq(categories.ledgerAccountId, journalEntries.ledgerAccountId))
+      .innerJoin(ledgerAccounts, eq(ledgerAccounts.id, journalEntries.ledgerAccountId))
       .innerJoin(transactions, eq(transactions.id, journalEntries.transactionId))
+      .leftJoin(
+        categories,
+        and(
+          eq(categories.workspaceId, input.workspaceId),
+          eq(categories.ledgerAccountId, journalEntries.ledgerAccountId),
+        ),
+      )
       .where(and(...conditions))
-      .groupBy(categories.id, categories.name, categories.parentId, journalEntries.currency);
+      .groupBy(
+        categories.id,
+        categories.name,
+        categories.parentId,
+        ledgerAccounts.id,
+        ledgerAccounts.name,
+        journalEntries.currency,
+      );
 
     return rows
       .map((row) => ({

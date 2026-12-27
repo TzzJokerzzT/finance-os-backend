@@ -857,4 +857,132 @@ describe('Reports & Exports (E5 / KAN-7)', () => {
     expect(pdfText).not.toContain('9.000,00');
     expect(pdfText).not.toContain('9.470,01');
   });
+
+  it('muestra el mismo total de gastos en Panel, Analítica (flujo + categorías) y Reportes cuando hay intereses de deuda (KAN-300)', async () => {
+    const user = await registerUser(context, 'kan300@example.com', 'QA Consistencia Gastos');
+
+    const acc = await post(context, ACCOUNTS_API, user.cookie, {
+      name: 'Cuenta Principal',
+      type: 'CHECKING',
+      currency: 'COP',
+      initialBalance: 5_000_000,
+      openedAt: '2026-01-01T00:00:00.000Z',
+    });
+
+    // Gastos regulares: $900.000 + $47.001 = $947.001 (caso exacto QA KAN-300)
+    await post(context, TRANSACTIONS_API, user.cookie, {
+      type: 'EXPENSE',
+      accountId: acc.id,
+      categoryId: user.expenseCatId,
+      amount: 900_000,
+      occurredAt: '2026-06-05T15:00:00.000Z',
+      description: 'Arriendo junio',
+    });
+    await post(context, TRANSACTIONS_API, user.cookie, {
+      type: 'EXPENSE',
+      accountId: acc.id,
+      categoryId: user.secondExpenseCatId,
+      amount: 47_001,
+      occurredAt: '2026-06-08T15:00:00.000Z',
+      description: 'Servicios varios',
+    });
+
+    // Pago de deuda con $500.000 de capital (no es gasto) + $240.000 de intereses (sí es gasto)
+    // Total esperado de gastos en TODAS las vistas: 947.001 + 240.000 = 1.187.001
+    const debt = await post(context, DEBTS_API, user.cookie, {
+      name: 'Crédito Libre Inversión',
+      creditor: 'Banco Nacional',
+      type: 'BANK_LOAN',
+      currency: 'COP',
+      initialPrincipal: 10_000_000,
+      annualRateBps: 1800,
+      interestMethod: 'FRENCH',
+      frequency: 'MONTHLY',
+      totalInstallments: 36,
+      startDate: '2026-01-01T12:00:00.000Z',
+      nextDueDate: '2026-06-15T12:00:00.000Z',
+    });
+
+    await post(context, `${DEBTS_API}/${debt.id}/payments`, user.cookie, {
+      sourceAccountId: acc.id,
+      principalAmount: 500_000,
+      interestAmount: 240_000,
+      insuranceAmount: 0,
+      feesAmount: 0,
+      occurredAt: '2026-06-15T15:00:00.000Z',
+      description: 'Cuota junio crédito',
+    });
+
+    const q = 'from=2026-06-01&to=2026-06-30';
+    const filters = { from: '2026-06-01', to: '2026-06-30' };
+
+    // 1. Panel (/analytics/overview)
+    const overviewRes = await request(server(context))
+      .get(`${ANALYTICS_API}/overview?${q}`)
+      .set('Cookie', user.cookie)
+      .expect(200);
+    const overviewExpenses = overviewRes.body.data.kpisByCurrency[0].expenses as number;
+
+    // 2. Analítica — Flujo mensual (/analytics/series/monthly-flow)
+    const monthlyFlowRes = await request(server(context))
+      .get(`${ANALYTICS_API}/series/monthly-flow?${q}`)
+      .set('Cookie', user.cookie)
+      .expect(200);
+    const monthlyFlowExpenses = monthlyFlowRes.body.data.byCurrency[0].totals.expenses as number;
+
+    // 3. Analítica — Distribución por categoría (/analytics/series/category-distribution)
+    const catDistRes = await request(server(context))
+      .get(`${ANALYTICS_API}/series/category-distribution?${q}&type=EXPENSE`)
+      .set('Cookie', user.cookie)
+      .expect(200);
+    const catDistCop = catDistRes.body.data.byCurrency[0] as {
+      totalAmount: number;
+      items: Array<{ categoryName: string; amount: number; percentage: number }>;
+    };
+    const interestCat = catDistCop.items.find((item) => item.categoryName === 'Intereses de deuda');
+    expect(interestCat).toBeDefined();
+    expect(interestCat?.amount).toBe(240_000);
+    expect(catDistCop.items.reduce((sum, item) => sum + item.percentage, 0)).toBeCloseTo(100, 1);
+
+    // 4. Reportes — Historial de transacciones (TRANSACTIONS preview + PDF)
+    const txPreview = await post(
+      context,
+      `${REPORTS_API}/preview`,
+      user.cookie,
+      { reportType: 'TRANSACTIONS', filters },
+      200,
+    );
+    const txReportExpenses = txPreview.totalsByCurrency[0].metrics.expenses as number;
+    const debtPaymentRow = (
+      txPreview.sections[0].sampleRows as Array<{ type: string; categoryName: string }>
+    ).find((row) => row.type === 'Pago deuda');
+    expect(debtPaymentRow?.categoryName).toBe('Intereses de deuda');
+
+    // 5. Reportes — Ingresos y gastos (INCOME_EXPENSES) y Resumen financiero (FINANCIAL_SUMMARY)
+    const incExpPreview = await post(
+      context,
+      `${REPORTS_API}/preview`,
+      user.cookie,
+      { reportType: 'INCOME_EXPENSES', filters },
+      200,
+    );
+    const incExpExpenses = incExpPreview.totalsByCurrency[0].metrics.expenses as number;
+
+    const finSummaryPreview = await post(
+      context,
+      `${REPORTS_API}/preview`,
+      user.cookie,
+      { reportType: 'FINANCIAL_SUMMARY', filters },
+      200,
+    );
+    const finSummaryExpenses = finSummaryPreview.totalsByCurrency[0].metrics.expenses as number;
+
+    // Todas las vistas deben reportar exactamente $1.187.001
+    expect(overviewExpenses).toBe(1_187_001);
+    expect(monthlyFlowExpenses).toBe(1_187_001);
+    expect(catDistCop.totalAmount).toBe(1_187_001);
+    expect(txReportExpenses).toBe(1_187_001);
+    expect(incExpExpenses).toBe(1_187_001);
+    expect(finSummaryExpenses).toBe(1_187_001);
+  });
 });

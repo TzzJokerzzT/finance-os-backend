@@ -100,7 +100,7 @@ export class DrizzleReportsRepository implements ReportsRepository {
 
     const totalCount = Number(countRow?.total ?? '0');
 
-    const rows = await this.db
+    const rawRows = await this.db
       .select({
         id: transactions.id,
         occurredAt: transactions.occurredAt,
@@ -113,13 +113,40 @@ export class DrizzleReportsRepository implements ReportsRepository {
         currency: transactions.currency,
         amount: transactions.amount,
         reversedAt: transactions.reversedAt,
+        debtInterestAmount: debtPayments.interestAmount,
+        debtInsuranceAmount: debtPayments.insuranceAmount,
+        debtFeesAmount: debtPayments.feesAmount,
       })
       .from(transactions)
       .innerJoin(accounts, eq(accounts.id, transactions.accountId))
       .leftJoin(categories, eq(categories.id, transactions.categoryId))
+      .leftJoin(
+        debtPayments,
+        and(
+          eq(debtPayments.workspaceId, input.workspaceId),
+          eq(debtPayments.transactionId, transactions.id),
+        ),
+      )
       .where(whereClause)
       .orderBy(asc(transactions.occurredAt), asc(transactions.id))
       .limit(input.limit);
+
+    const rows: ReportTransactionRow[] = rawRows.map((row) => ({
+      id: row.id,
+      occurredAt: row.occurredAt,
+      type: row.type,
+      accountId: row.accountId,
+      accountName: row.accountName,
+      categoryId: row.categoryId,
+      categoryName: row.categoryName,
+      description: row.description,
+      currency: row.currency,
+      amount: row.amount,
+      reversedAt: row.reversedAt,
+      debtInterestAmount: row.debtInterestAmount ?? 0n,
+      debtInsuranceAmount: row.debtInsuranceAmount ?? 0n,
+      debtFeesAmount: row.debtFeesAmount ?? 0n,
+    }));
 
     return { rows, totalCount };
   }
