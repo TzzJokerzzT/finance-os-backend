@@ -99,6 +99,11 @@ describe('Metas de ahorro y transacciones recurrentes', () => {
       .set('Cookie', ana.cookie)
       .send({ amount: 600_000, notes: 'Asignación inicial' })
       .expect(201);
+    expect(contrib1.body.data).toMatchObject({
+      accountId: ana.savingsId,
+      sourceAccountId: ana.savingsId,
+      destinationAccountId: ana.savingsId,
+    });
     expect(contrib1.body.data.transactionId).toBeTruthy();
 
     // Intentar asignar más de lo disponible en la cuenta (1_000_000 - 600_000 = 400_000) -> 409
@@ -114,6 +119,11 @@ describe('Metas de ahorro y transacciones recurrentes', () => {
       .set('Cookie', ana.cookie)
       .send({ sourceAccountId: ana.checkingId, amount: 900_000 })
       .expect(201);
+    expect(contrib2.body.data).toMatchObject({
+      accountId: ana.savingsId,
+      sourceAccountId: ana.checkingId,
+      destinationAccountId: ana.savingsId,
+    });
     expect(contrib2.body.data.transactionId).toBeTruthy();
 
     const goalAfter = await request(server(context))
@@ -235,5 +245,160 @@ describe('Metas de ahorro y transacciones recurrentes', () => {
       .set('Cookie', ana.cookie)
       .expect(200);
     expect(drafts.body.data.items).toHaveLength(0);
+  });
+
+  it('expone sourceAccountId y destinationAccountId reales en historial de aportes y retiros sin alterar accountId (KAN-327)', async () => {
+    const ana = await setupUser(context, 'ana.kan327@example.com');
+
+    // Meta asociada a Ahorros Meta (savingsId), distinta de Corriente (checkingId = Origen QA)
+    const goalRes = await request(server(context))
+      .post(GOALS_API)
+      .set('Cookie', ana.cookie)
+      .send({
+        accountId: ana.savingsId,
+        name: 'Meta QA Origen',
+        targetAmount: 1_000_000,
+        priority: 'MEDIUM',
+      })
+      .expect(201);
+    const goalId = goalRes.body.data.id as string;
+
+    // 1. Aporte de $300.000 con cuenta origen distinta (Corriente -> Ahorros Meta)
+    const externalContrib = await request(server(context))
+      .post(`${GOALS_API}/${goalId}/contributions`)
+      .set('Cookie', ana.cookie)
+      .send({
+        sourceAccountId: ana.checkingId,
+        amount: 300_000,
+        occurredAt: '2026-12-20T15:00:00.000Z',
+        notes: 'Aporte desde origen distinto',
+      })
+      .expect(201);
+    expect(externalContrib.body.data).toMatchObject({
+      kind: 'CONTRIBUTION',
+      accountId: ana.savingsId,
+      sourceAccountId: ana.checkingId,
+      destinationAccountId: ana.savingsId,
+      amount: 300_000,
+    });
+
+    // 2. Aporte vinculado a una transferencia ya existente (Corriente -> Ahorros Meta por $200.000)
+    const existingTransfer = await request(server(context))
+      .post(TRANSACTIONS_API)
+      .set('Cookie', ana.cookie)
+      .send({
+        type: 'TRANSFER',
+        accountId: ana.checkingId,
+        destinationAccountId: ana.savingsId,
+        amount: 200_000,
+        occurredAt: '2026-12-21T15:00:00.000Z',
+        description: 'Transferencia previa a ahorro',
+      })
+      .expect(201);
+
+    const linkedContrib = await request(server(context))
+      .post(`${GOALS_API}/${goalId}/contributions`)
+      .set('Cookie', ana.cookie)
+      .send({
+        transactionId: existingTransfer.body.data.id,
+        amount: 200_000,
+        occurredAt: '2026-12-21T16:00:00.000Z',
+        notes: 'Aporte vinculado a transferencia',
+      })
+      .expect(201);
+    expect(linkedContrib.body.data).toMatchObject({
+      kind: 'CONTRIBUTION',
+      accountId: ana.savingsId,
+      sourceAccountId: ana.checkingId,
+      destinationAccountId: ana.savingsId,
+      amount: 200_000,
+    });
+
+    // 3. Retiro de $100.000 hacia cuenta destino distinta (Ahorros Meta -> Corriente)
+    const externalWithdraw = await request(server(context))
+      .post(`${GOALS_API}/${goalId}/withdrawals`)
+      .set('Cookie', ana.cookie)
+      .send({
+        destinationAccountId: ana.checkingId,
+        amount: 100_000,
+        occurredAt: '2026-12-22T15:00:00.000Z',
+        notes: 'Retiro hacia cuenta distinta',
+      })
+      .expect(201);
+    expect(externalWithdraw.body.data).toMatchObject({
+      kind: 'WITHDRAWAL',
+      accountId: ana.savingsId,
+      sourceAccountId: ana.savingsId,
+      destinationAccountId: ana.checkingId,
+      amount: 100_000,
+    });
+
+    // 4. Retiro interno (sin cuenta destino) -> origen y destino son la cuenta de la meta
+    const internalWithdraw = await request(server(context))
+      .post(`${GOALS_API}/${goalId}/withdrawals`)
+      .set('Cookie', ana.cookie)
+      .send({
+        amount: 50_000,
+        occurredAt: '2026-12-23T15:00:00.000Z',
+        notes: 'Retiro interno',
+      })
+      .expect(201);
+    expect(internalWithdraw.body.data).toMatchObject({
+      kind: 'WITHDRAWAL',
+      accountId: ana.savingsId,
+      sourceAccountId: ana.savingsId,
+      destinationAccountId: ana.savingsId,
+      amount: 50_000,
+    });
+
+    // 5. GET /savings-goals/:id/contributions devuelve todos con sus cuentas reales (orden desc)
+    const history = await request(server(context))
+      .get(`${GOALS_API}/${goalId}/contributions`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+
+    const items = history.body.data.items as Array<{
+      id: string;
+      kind: string;
+      accountId: string;
+      sourceAccountId: string;
+      destinationAccountId: string;
+      amount: number;
+    }>;
+    expect(items).toHaveLength(4);
+
+    const byId = new Map(items.map((item) => [item.id, item]));
+    expect(byId.get(externalContrib.body.data.id)).toMatchObject({
+      accountId: ana.savingsId,
+      sourceAccountId: ana.checkingId,
+      destinationAccountId: ana.savingsId,
+    });
+    expect(byId.get(linkedContrib.body.data.id)).toMatchObject({
+      accountId: ana.savingsId,
+      sourceAccountId: ana.checkingId,
+      destinationAccountId: ana.savingsId,
+    });
+    expect(byId.get(externalWithdraw.body.data.id)).toMatchObject({
+      accountId: ana.savingsId,
+      sourceAccountId: ana.savingsId,
+      destinationAccountId: ana.checkingId,
+    });
+    expect(byId.get(internalWithdraw.body.data.id)).toMatchObject({
+      accountId: ana.savingsId,
+      sourceAccountId: ana.savingsId,
+      destinationAccountId: ana.savingsId,
+    });
+
+    // 6. Saldos reales intactos: Corriente = 2M - 300k - 200k + 100k = 1.6M; Ahorros = 1M + 300k + 200k - 100k = 1.4M
+    const checkingAfter = await request(server(context))
+      .get(`${ACCOUNTS_API}/${ana.checkingId}`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    const savingsAfter = await request(server(context))
+      .get(`${ACCOUNTS_API}/${ana.savingsId}`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    expect(checkingAfter.body.data.currentBalance).toBe(1_600_000);
+    expect(savingsAfter.body.data.currentBalance).toBe(1_400_000);
   });
 });
