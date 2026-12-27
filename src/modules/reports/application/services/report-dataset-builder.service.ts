@@ -23,6 +23,7 @@ import type { DebtRepository } from '../../../debts/domain/ports/debt.repository
 import { AmortizationCalculator } from '../../../debts/domain/services/amortization.calculator.js';
 import type { LedgerRepository } from '../../../ledger/domain/ports/ledger.repository.js';
 import {
+  deriveDebtPrincipalByCurrency,
   type LedgerAccountSum,
   NetWorthService,
 } from '../../../ledger/domain/services/net-worth.service.js';
@@ -581,7 +582,14 @@ export class ReportDatasetBuilderService {
     });
 
     const sums = await this.ledger.getAccountJournalSums(input.workspaceId, asOf);
-    const result = NetWorthService.calculate(scopedAccounts, sums, asOf);
+    const loanLiabilities = filters.accountIds?.length
+      ? undefined
+      : await this.analytics.getActiveDebtPrincipalByCurrency({
+          workspaceId: input.workspaceId,
+          asOf,
+          currency: filters.currency,
+        });
+    const result = NetWorthService.calculate(scopedAccounts, sums, asOf, loanLiabilities);
 
     const tableRows: ReportRow[] = result.accounts.map((acc) => ({
       name: acc.name,
@@ -681,17 +689,22 @@ export class ReportDatasetBuilderService {
       : allAccounts;
 
     const ledgerSums = await this.ledger.getAccountJournalSums(input.workspaceId, period.to);
-    const netWorthResult = NetWorthService.calculate(scopedAccounts, ledgerSums, period.to);
+    const activeDebtByCurrency = await this.analytics.getActiveDebtPrincipalByCurrency({
+      workspaceId: input.workspaceId,
+      asOf: period.to,
+      currency: filters.currency,
+    });
+    const netWorthResult = NetWorthService.calculate(
+      scopedAccounts,
+      ledgerSums,
+      period.to,
+      activeDebtByCurrency,
+    );
 
     const flowTotals = await this.analytics.getFlowTotalsByCurrency({
       workspaceId: input.workspaceId,
       from: period.from,
       to: period.to,
-      currency: filters.currency,
-    });
-    const activeDebtByCurrency = await this.analytics.getActiveDebtPrincipalByCurrency({
-      workspaceId: input.workspaceId,
-      asOf: period.to,
       currency: filters.currency,
     });
     const accumulatedSavingsByCurrency = await this.analytics.getAccumulatedSavingsByCurrency({
@@ -737,12 +750,12 @@ export class ReportDatasetBuilderService {
       const nw = netWorthByCurrency.get(currency);
       const flow = flowByCurrency.get(currency);
       const totalAssets = nw?.totalAssets ?? 0n;
-      const totalLiabilities = nw?.totalLiabilities ?? 0n;
-      const netWorth = nw?.netWorth ?? 0n;
+      const creditCardDebt = nw?.creditCardLiabilities ?? 0n;
+      const activeDebtPrincipal = nw?.loanLiabilities ?? activeDebtByCurrency.get(currency) ?? 0n;
+      const totalLiabilities = nw?.totalLiabilities ?? creditCardDebt + activeDebtPrincipal;
+      const netWorth = nw?.netWorth ?? totalAssets - totalLiabilities;
       const availableBalance = availableByCurrency.get(currency) ?? 0n;
-      const creditCardDebt = totalLiabilities;
-      const activeDebtPrincipal = activeDebtByCurrency.get(currency) ?? 0n;
-      const totalDebt = creditCardDebt + activeDebtPrincipal;
+      const totalDebt = totalLiabilities;
       const income = flow?.income ?? 0n;
       const expenses = flow?.expenses ?? 0n;
       const netFlow = income - expenses;
@@ -1535,9 +1548,17 @@ export class ReportDatasetBuilderService {
       });
     }
 
+    const debtTimeline = await this.ledger.getActiveDebtTimelineUpTo(
+      input.workspaceId,
+      yearEnd,
+      filters.currency,
+    );
+
     const netWorthByCurrencyMonth = new Map<string, Map<number, bigint>>();
     const sumsByLedger = new Map<string, LedgerAccountSum>();
+    const paidByDebt = new Map<string, bigint>();
     let eventIdx = 0;
+    let paymentIdx = 0;
 
     for (const cutoff of cutoffs) {
       const cutoffMs = cutoff.asOf.getTime();
@@ -1553,8 +1574,30 @@ export class ReportDatasetBuilderService {
         eventIdx += 1;
       }
 
-      if (scopedAccounts.length > 0) {
-        const snapshot = NetWorthService.calculate(scopedAccounts, sumsByLedger, cutoff.asOf);
+      while (paymentIdx < debtTimeline.payments.length) {
+        const payment = debtTimeline.payments[paymentIdx];
+        if (!payment || payment.occurredAt.getTime() > cutoffMs) {
+          break;
+        }
+        paidByDebt.set(
+          payment.debtId,
+          (paidByDebt.get(payment.debtId) ?? 0n) + payment.principalAmount,
+        );
+        paymentIdx += 1;
+      }
+
+      if (scopedAccounts.length > 0 || debtTimeline.debts.length > 0) {
+        const loanLiabilities = deriveDebtPrincipalByCurrency(
+          debtTimeline.debts,
+          paidByDebt,
+          cutoff.asOf,
+        );
+        const snapshot = NetWorthService.calculate(
+          scopedAccounts,
+          sumsByLedger,
+          cutoff.asOf,
+          loanLiabilities,
+        );
         for (const summary of snapshot.byCurrency) {
           const monthMap =
             netWorthByCurrencyMonth.get(summary.currency) ?? new Map<number, bigint>();

@@ -13,7 +13,9 @@ import {
   formatLocalDate,
 } from '../../../../shared/domain/zoned-date.js';
 import type { AccountRepository } from '../../../accounts/domain/ports/account.repository.js';
+import type { LedgerRepository } from '../../../ledger/domain/ports/ledger.repository.js';
 import {
+  deriveDebtPrincipalByCurrency,
   type LedgerAccountSum,
   NetWorthService,
 } from '../../../ledger/domain/services/net-worth.service.js';
@@ -117,6 +119,7 @@ function buildSnapshotBuckets(
 export class GetNetWorthEvolutionUseCase {
   constructor(
     private readonly accounts: AccountRepository,
+    private readonly ledger: LedgerRepository,
     private readonly analytics: AnalyticsRepository,
     private readonly clock: Clock,
   ) {}
@@ -136,20 +139,31 @@ export class GetNetWorthEvolutionUseCase {
       ? allAccounts.filter((account) => account.currency === input.currency)
       : allAccounts;
 
-    if (scopedAccounts.length === 0) {
+    const debtTimeline = await this.ledger.getActiveDebtTimelineUpTo(
+      input.workspaceId,
+      period.to,
+      input.currency,
+    );
+
+    if (scopedAccounts.length === 0 && debtTimeline.debts.length === 0) {
       return { period: PeriodResolverService.toView(period), granularity, byCurrency: [] };
     }
 
-    const events = await this.analytics.getAccountJournalEventsUpTo({
-      workspaceId: input.workspaceId,
-      ledgerAccountIds: scopedAccounts.map((a) => a.ledgerAccountId),
-      asOf: period.to,
-    });
+    const events =
+      scopedAccounts.length > 0
+        ? await this.analytics.getAccountJournalEventsUpTo({
+            workspaceId: input.workspaceId,
+            ledgerAccountIds: scopedAccounts.map((a) => a.ledgerAccountId),
+            asOf: period.to,
+          })
+        : [];
 
     const buckets = buildSnapshotBuckets(period, granularity);
     const sumsByLedger = new Map<string, LedgerAccountSum>();
+    const paidByDebt = new Map<string, bigint>();
     const pointsByCurrency = new Map<string, NetWorthEvolutionPointView[]>();
     let eventIdx = 0;
+    let paymentIdx = 0;
 
     for (const bucket of buckets) {
       const cutoffMs = bucket.asOf.getTime();
@@ -165,7 +179,29 @@ export class GetNetWorthEvolutionUseCase {
         eventIdx += 1;
       }
 
-      const snapshot = NetWorthService.calculate(scopedAccounts, sumsByLedger, bucket.asOf);
+      while (paymentIdx < debtTimeline.payments.length) {
+        const payment = debtTimeline.payments[paymentIdx];
+        if (!payment || payment.occurredAt.getTime() > cutoffMs) {
+          break;
+        }
+        paidByDebt.set(
+          payment.debtId,
+          (paidByDebt.get(payment.debtId) ?? 0n) + payment.principalAmount,
+        );
+        paymentIdx += 1;
+      }
+
+      const loanLiabilities = deriveDebtPrincipalByCurrency(
+        debtTimeline.debts,
+        paidByDebt,
+        bucket.asOf,
+      );
+      const snapshot = NetWorthService.calculate(
+        scopedAccounts,
+        sumsByLedger,
+        bucket.asOf,
+        loanLiabilities,
+      );
       for (const summary of snapshot.byCurrency) {
         const list = pointsByCurrency.get(summary.currency) ?? [];
         list.push({

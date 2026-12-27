@@ -56,12 +56,14 @@ import { AnalyticsController } from './presentation/http/analytics.controller.js
     },
     {
       provide: GetNetWorthEvolutionUseCase,
-      inject: [ACCOUNT_REPOSITORY, ANALYTICS_REPOSITORY, CLOCK],
+      inject: [ACCOUNT_REPOSITORY, LEDGER_REPOSITORY, ANALYTICS_REPOSITORY, CLOCK],
       useFactory: (
         accounts: AccountRepository,
+        ledger: LedgerRepository,
         analytics: AnalyticsRepository,
         clock: Clock,
-      ): GetNetWorthEvolutionUseCase => new GetNetWorthEvolutionUseCase(accounts, analytics, clock),
+      ): GetNetWorthEvolutionUseCase =>
+        new GetNetWorthEvolutionUseCase(accounts, ledger, analytics, clock),
     },
     {
       provide: GetSavingsProgressUseCase,

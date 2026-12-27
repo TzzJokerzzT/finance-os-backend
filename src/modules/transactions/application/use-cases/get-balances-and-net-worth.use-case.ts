@@ -36,8 +36,12 @@ export class GetBalancesAndNetWorthUseCase {
   }> {
     const workspaceAccounts = await this.accounts.listAllForWorkspace(input.workspaceId);
     const sums = await this.ledger.getAccountJournalSums(input.workspaceId, input.asOf);
+    const loanLiabilities = await this.ledger.getActiveDebtPrincipalByCurrency(
+      input.workspaceId,
+      input.asOf,
+    );
 
-    const result = NetWorthService.calculate(workspaceAccounts, sums, input.asOf);
+    const result = NetWorthService.calculate(workspaceAccounts, sums, input.asOf, loanLiabilities);
 
     return {
       asOf: input.asOf ?? null,

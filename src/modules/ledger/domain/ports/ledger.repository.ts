@@ -1,4 +1,8 @@
-import type { LedgerAccountSum } from '../services/net-worth.service.js';
+import type {
+  ActiveDebtSeed,
+  DebtPrincipalPaymentEvent,
+  LedgerAccountSum,
+} from '../services/net-worth.service.js';
 
 export type LedgerAccountKind = 'ASSET' | 'LIABILITY' | 'INCOME' | 'EXPENSE' | 'EQUITY';
 
@@ -29,6 +33,21 @@ export interface LedgerRepository {
   }): Promise<SystemLedgerAccountRecord>;
 
   getAccountJournalSums(workspaceId: string, asOf?: Date): Promise<Map<string, LedgerAccountSum>>;
+
+  getActiveDebtPrincipalByCurrency(
+    workspaceId: string,
+    asOf?: Date,
+    currency?: string,
+  ): Promise<Map<string, bigint>>;
+
+  getActiveDebtTimelineUpTo(
+    workspaceId: string,
+    asOf: Date,
+    currency?: string,
+  ): Promise<{
+    debts: ActiveDebtSeed[];
+    payments: DebtPrincipalPaymentEvent[];
+  }>;
 
   verifyGlobalBalanceInvariant(workspaceId?: string): Promise<GlobalBalanceCheckResult>;
 }
