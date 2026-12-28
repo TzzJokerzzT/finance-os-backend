@@ -145,7 +145,10 @@ export class DrizzleLedgerRepository implements LedgerRepository {
     asOf?: Date,
     currency?: string,
   ): Promise<Map<string, bigint>> {
-    const debtConditions = [eq(debts.workspaceId, workspaceId), eq(debts.status, 'ACTIVE')];
+    const debtConditions = [
+      eq(debts.workspaceId, workspaceId),
+      inArray(debts.status, ['ACTIVE', 'PAID_OFF']),
+    ];
     if (currency) {
       debtConditions.push(eq(debts.currency, currency));
     }
@@ -203,7 +206,7 @@ export class DrizzleLedgerRepository implements LedgerRepository {
   }> {
     const debtConditions = [
       eq(debts.workspaceId, workspaceId),
-      eq(debts.status, 'ACTIVE'),
+      inArray(debts.status, ['ACTIVE', 'PAID_OFF']),
       lte(debts.startDate, asOf),
     ];
     if (currency) {

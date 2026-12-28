@@ -249,7 +249,7 @@ export class DrizzleAnalyticsRepository implements AnalyticsRepository {
   }): Promise<Map<string, bigint>> {
     const debtConditions = [
       eq(debts.workspaceId, input.workspaceId),
-      eq(debts.status, 'ACTIVE'),
+      inArray(debts.status, ['ACTIVE', 'PAID_OFF']),
       lte(debts.startDate, input.asOf),
     ];
     if (input.currency) {
