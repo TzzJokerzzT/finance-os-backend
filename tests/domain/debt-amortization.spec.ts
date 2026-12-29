@@ -79,4 +79,24 @@ describe('AmortizationCalculator (dominio exacto en bigint)', () => {
     expect(sim.savings.installmentsSaved).toBeGreaterThan(0);
     expect(sim.simulated.installments.at(-1)?.closingBalance).toBe(0n);
   });
+
+  it('calcula el interés del primer periodo de forma exacta (KAN-305)', () => {
+    expect(
+      AmortizationCalculator.firstPeriodInterest({
+        principal: 10_000_000n,
+        annualRateBps: 6000,
+        interestMethod: 'FRENCH',
+        frequency: 'MONTHLY',
+      }),
+    ).toBe(500_000n);
+
+    expect(
+      AmortizationCalculator.firstPeriodInterest({
+        principal: 10_000_000n,
+        annualRateBps: 0,
+        interestMethod: 'ZERO_INTEREST',
+        frequency: 'MONTHLY',
+      }),
+    ).toBe(0n);
+  });
 });
