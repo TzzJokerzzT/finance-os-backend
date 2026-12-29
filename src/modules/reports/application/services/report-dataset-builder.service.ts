@@ -1183,6 +1183,14 @@ export class ReportDatasetBuilderService {
           : 0n;
       const remainingInstallments = Math.max(1, debt.totalInstallments - info.paymentCount);
 
+      const fixedInstallmentAmount = AmortizationCalculator.resolveFixedInstallmentAmount({
+        principal: remainingPrincipal,
+        annualRateBps: debt.annualRateBps,
+        interestMethod: debt.interestMethod,
+        frequency: debt.frequency,
+        installmentAmount: debt.installmentAmount,
+      });
+
       const schedule = AmortizationCalculator.generateSchedule({
         principal: remainingPrincipal,
         annualRateBps: debt.annualRateBps,
@@ -1190,6 +1198,7 @@ export class ReportDatasetBuilderService {
         frequency: debt.frequency,
         totalInstallments: remainingInstallments,
         firstDueDate: debt.nextDueDate,
+        fixedInstallmentAmount,
       });
 
       const cur = totalsMap.get(debt.currency) ?? {

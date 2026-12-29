@@ -16,6 +16,14 @@ export class DebtInvalidConfigError extends DomainError {
   }
 }
 
+export class DebtInstallmentBelowInterestError extends DomainError {
+  readonly code = 'DEBT_INSTALLMENT_BELOW_INTEREST';
+
+  constructor(message: string) {
+    super(message);
+  }
+}
+
 export class DebtPaymentExceedsPrincipalError extends DomainError {
   readonly code = 'DEBT_PAYMENT_EXCEEDS_PRINCIPAL';
 

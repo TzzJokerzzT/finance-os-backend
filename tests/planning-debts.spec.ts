@@ -195,4 +195,74 @@ describe('Deudas, pagos desglosados, amortización y simulación', () => {
     expect(txCountAfter[0]?.count).toBe(txCountBefore[0]?.count);
     expect(payCountAfter[0]?.count).toBe(payCountBefore[0]?.count);
   });
+
+  it('rechaza cuotas que no cubren el interés del primer periodo y alinea resumen y amortización (KAN-305)', async () => {
+    const ana = await setupUserAndAccount(context, 'ana.kan305@example.com');
+
+    // Caso QA: $10.000.000 al 60% anual (5% mensual = $500.000 interés primer mes), 24 cuotas, cuota $100.000
+    const belowInterest = await request(server(context))
+      .post(DEBTS_API)
+      .set('Cookie', ana.cookie)
+      .send({
+        name: 'Préstamo Tasa Alta',
+        creditor: 'Banco QA',
+        type: 'BANK_LOAN',
+        initialPrincipal: 10_000_000,
+        annualRateBps: 6000,
+        interestMethod: 'FRENCH',
+        installmentAmount: 100_000,
+        frequency: 'MONTHLY',
+        totalInstallments: 24,
+        startDate: '2026-12-01T00:00:00.000Z',
+      })
+      .expect(400);
+    expect(belowInterest.body.errors.code).toBe('DEBT_INSTALLMENT_BELOW_INTEREST');
+    expect(belowInterest.body.message).toContain('interés del primer periodo');
+
+    // Cuota igual al interés ($500.000) tampoco amortiza capital -> 400
+    const equalInterest = await request(server(context))
+      .post(DEBTS_API)
+      .set('Cookie', ana.cookie)
+      .send({
+        name: 'Préstamo Tasa Alta',
+        creditor: 'Banco QA',
+        type: 'BANK_LOAN',
+        initialPrincipal: 10_000_000,
+        annualRateBps: 6000,
+        interestMethod: 'FRENCH',
+        installmentAmount: 500_000,
+        frequency: 'MONTHLY',
+        totalInstallments: 24,
+        startDate: '2026-12-01T00:00:00.000Z',
+      })
+      .expect(400);
+    expect(equalInterest.body.errors.code).toBe('DEBT_INSTALLMENT_BELOW_INTEREST');
+
+    // Cuota válida personalizada ($800.000 > $500.000) -> resumen y tabla de amortización usan el mismo valor
+    const valid = await request(server(context))
+      .post(DEBTS_API)
+      .set('Cookie', ana.cookie)
+      .send({
+        name: 'Préstamo Tasa Alta',
+        creditor: 'Banco QA',
+        type: 'BANK_LOAN',
+        initialPrincipal: 10_000_000,
+        annualRateBps: 6000,
+        interestMethod: 'FRENCH',
+        installmentAmount: 800_000,
+        frequency: 'MONTHLY',
+        totalInstallments: 24,
+        startDate: '2026-12-01T00:00:00.000Z',
+      })
+      .expect(201);
+    expect(valid.body.data.installmentAmount).toBe(800_000);
+
+    const amort = await request(server(context))
+      .get(`${DEBTS_API}/${valid.body.data.id}/amortization`)
+      .set('Cookie', ana.cookie)
+      .expect(200);
+    expect(amort.body.data.installments[0].interestAmount).toBe(500_000);
+    expect(amort.body.data.installments[0].totalPayment).toBe(800_000);
+    expect(amort.body.data.installments.at(-1).closingBalance).toBe(0);
+  });
 });
