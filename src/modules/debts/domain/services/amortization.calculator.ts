@@ -172,6 +172,21 @@ export const AmortizationCalculator = {
     return periodicInterest(input.principal, input.annualRateBps, input.frequency);
   },
 
+  resolveFixedInstallmentAmount(input: {
+    principal: bigint;
+    annualRateBps: number;
+    interestMethod: InterestMethod;
+    frequency: DebtFrequency;
+    installmentAmount: bigint | null;
+  }): bigint | null {
+    if (input.interestMethod !== 'FRENCH' || input.installmentAmount === null) {
+      return null;
+    }
+
+    const firstInterest = this.firstPeriodInterest(input);
+    return input.installmentAmount > firstInterest ? input.installmentAmount : null;
+  },
+
   generateSchedule(input: {
     principal: bigint;
     annualRateBps: number;
