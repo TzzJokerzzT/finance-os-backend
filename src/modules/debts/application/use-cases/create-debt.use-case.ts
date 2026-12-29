@@ -5,6 +5,7 @@ import {
   DebtValidator,
   type InterestMethod,
 } from '../../domain/entities/debt.js';
+import { DebtInstallmentBelowInterestError } from '../../domain/errors/debt.errors.js';
 import type { DebtRepository } from '../../domain/ports/debt.repository.js';
 import { AmortizationCalculator } from '../../domain/services/amortization.calculator.js';
 import { type DebtView, toDebtView } from '../dto/debt.dto.js';
@@ -46,6 +47,18 @@ export class CreateDebtUseCase {
     let installmentAmount: bigint | null = null;
     if (input.installmentAmount !== undefined && input.installmentAmount !== null) {
       installmentAmount = Money.fromMinor(input.installmentAmount, currency).amountMinor;
+      const firstPeriodInterest = AmortizationCalculator.firstPeriodInterest({
+        principal: initialPrincipal,
+        annualRateBps: input.annualRateBps,
+        interestMethod: input.interestMethod,
+        frequency,
+      });
+      if (installmentAmount <= firstPeriodInterest) {
+        const formattedInterest = new Intl.NumberFormat('es-CO').format(firstPeriodInterest);
+        throw new DebtInstallmentBelowInterestError(
+          `La cuota no cubre el interés del primer periodo (${formattedInterest} ${currency}). Debe ser mayor a ${formattedInterest} ${currency}.`,
+        );
+      }
     } else {
       const schedule = AmortizationCalculator.generateSchedule({
         principal: initialPrincipal,

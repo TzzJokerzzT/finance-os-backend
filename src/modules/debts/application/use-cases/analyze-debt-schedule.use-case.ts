@@ -30,6 +30,19 @@ export class AnalyzeDebtScheduleUseCase {
       debt.initialPrincipal > info.paidPrincipal ? debt.initialPrincipal - info.paidPrincipal : 0n;
     const remainingInstallments = Math.max(1, debt.totalInstallments - info.paymentCount);
 
+    const firstPeriodInterest = AmortizationCalculator.firstPeriodInterest({
+      principal: remainingPrincipal,
+      annualRateBps: debt.annualRateBps,
+      interestMethod: debt.interestMethod,
+      frequency: debt.frequency,
+    });
+    const fixedInstallmentAmount =
+      debt.interestMethod === 'FRENCH' &&
+      debt.installmentAmount !== null &&
+      debt.installmentAmount > firstPeriodInterest
+        ? debt.installmentAmount
+        : null;
+
     const schedule = AmortizationCalculator.generateSchedule({
       principal: remainingPrincipal,
       annualRateBps: debt.annualRateBps,
@@ -37,6 +50,7 @@ export class AnalyzeDebtScheduleUseCase {
       frequency: debt.frequency,
       totalInstallments: remainingInstallments,
       firstDueDate: debt.nextDueDate,
+      fixedInstallmentAmount,
     });
 
     return toScheduleView(schedule);

@@ -159,6 +159,19 @@ function solveFrenchInstallment(input: {
 }
 
 export const AmortizationCalculator = {
+  firstPeriodInterest(input: {
+    principal: bigint;
+    annualRateBps: number;
+    interestMethod: InterestMethod;
+    frequency: DebtFrequency;
+  }): bigint {
+    if (input.interestMethod === 'ZERO_INTEREST' || input.principal <= 0n) {
+      return 0n;
+    }
+
+    return periodicInterest(input.principal, input.annualRateBps, input.frequency);
+  },
+
   generateSchedule(input: {
     principal: bigint;
     annualRateBps: number;

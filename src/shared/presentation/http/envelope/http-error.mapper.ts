@@ -122,6 +122,10 @@ const DOMAIN_ERROR_CATALOG: Record<string, HttpErrorDescriptor> = {
   NOTIFICATION_NOT_FOUND: { status: 404, message: 'La notificación solicitada no existe.' },
   DEBT_NOT_FOUND: { status: 404, message: 'La deuda solicitada no existe.' },
   DEBT_INVALID_CONFIG: { status: 400, message: 'La configuración de la deuda no es válida.' },
+  DEBT_INSTALLMENT_BELOW_INTEREST: {
+    status: 400,
+    message: 'La cuota debe ser mayor al interés del primer periodo para poder amortizar la deuda.',
+  },
   DEBT_PAYMENT_EXCEEDS_PRINCIPAL: {
     status: 409,
     message: 'El abono a capital supera el capital pendiente de la deuda.',
